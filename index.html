@@ -19,10 +19,9 @@
   --muted: #b9ab98;
   --accent: #4f9d69;
   --danger: #b84a3e;
-  --new: #5b8def;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
+html, body { margin: 0; min-height: 100%; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -50,7 +49,7 @@ main {
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
-.error { color: #ff8a80; min-height: 1.2em; }
+.error { color: #ff8a80; min-height: 1.2em; text-align: center; }
 .connection { font-size: 0.8rem; color: var(--muted); }
 .connection.online { color: #8fdc9f; }
 .connection.offline { color: #ff8a80; }
@@ -71,28 +70,25 @@ button {
   cursor: pointer;
   touch-action: manipulation;
 }
+button:disabled { opacity: 0.4; cursor: default; }
 button:active { filter: brightness(1.2); }
 button.primary { background: var(--accent); }
 button.danger { background: var(--danger); }
 button.big { font-size: 1.1rem; width: 100%; padding: 14px; }
-input {
+select, input {
   font: inherit;
   padding: 10px;
   border-radius: 8px;
   border: 1px solid #5a4d42;
   background: #15110e;
   color: var(--text);
-  text-transform: uppercase;
-  letter-spacing: 0.15em;
-  width: 100%;
-  min-width: 0;
 }
-.divider {
-  text-align: center;
-  color: var(--muted);
-  margin: 18px 0;
-}
+input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-width: 0; }
+.divider { text-align: center; color: var(--muted); margin: 18px 0; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .join-form { display: flex; gap: 8px; }
+.join-form input { flex: 1; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .status {
   font-size: 1.05rem;
   font-weight: 600;
@@ -100,13 +96,48 @@ input {
   min-height: 1.6em;
   max-width: 600px;
   width: 100%;
+  margin: 0;
 }
 .status.alert { color: #ff8a80; }
-.board-wrap {
-  position: relative;
-  width: min(94vw, calc(100vh - 230px), 560px);
-  aspect-ratio: 1;
+.lobby-code { font-size: 1.1rem; text-align: center; }
+.lobby-code strong { font-size: 1.6rem; letter-spacing: 0.25em; color: #ffd98a; }
+.players { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 600px; align-items: center; }
+.player .points { font-weight: 700; margin: 4px 0 8px; }
+.player.ready { outline: 2px solid var(--accent); }
+.pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
+.pick button { padding: 4px 12px; }
+.pick .count { min-width: 2ch; text-align: center; }
+
+/* A player's two rows: top row = pawn row, bottom row = back rank. */
+.side-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  margin: 8px 0;
+  border: 3px solid #3a2c20;
+  border-radius: 4px;
+  padding: 2px;
+  background: #3a2c20;
 }
+.cell {
+  position: relative;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(18px, 5vw, 30px);
+  line-height: 1;
+  background: var(--light);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cell.dark { background: var(--dark); }
+.cell.mine { cursor: pointer; }
+.cell.sel { background: var(--sel); }
+.cell .piece-w { color: #fffdf7; text-shadow: 0 0 2px #2a2118; }
+.cell .piece-b { color: #151110; }
+
+.board-wrap { position: relative; width: min(94vw, calc(100vh - 230px), 560px); aspect-ratio: 1; }
 .board {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
@@ -155,10 +186,10 @@ input {
   font-weight: 700;
   opacity: 0.7;
   pointer-events: none;
+  color: rgba(0, 0, 0, 0.55);
 }
 .sq .coord.file { right: 2px; bottom: 1px; }
 .sq .coord.rank { left: 3px; top: 1px; }
-.sq.light .coord, .sq.dark .coord { color: rgba(0, 0, 0, 0.55); }
 .piece {
   font-size: clamp(28px, 8.5vw, 62px);
   line-height: 1;
@@ -167,25 +198,6 @@ input {
 }
 .piece.w { color: #fffdf7; -webkit-text-stroke: 1px #2a2118; }
 .piece.b { color: #151110; }
-/* Lancer and Scout are pawns with a letter badge and a coloured ring. */
-.piece.new::before {
-  content: attr(data-badge);
-  position: absolute;
-  right: 6%;
-  top: 4%;
-  font-size: clamp(10px, 2.2vw, 14px);
-  font-weight: 800;
-  width: 1.4em;
-  height: 1.4em;
-  line-height: 1.4em;
-  text-align: center;
-  border-radius: 50%;
-  color: #fff;
-  background: var(--new);
-  pointer-events: none;
-}
-.piece.new.scout::before { background: #d9822b; }
-.piece.new.lancer::before { background: #7a4fd8; }
 .promo {
   position: absolute;
   inset: 0;
@@ -197,58 +209,30 @@ input {
   background: rgba(0, 0, 0, 0.75);
   border-radius: 6px;
 }
-.promo-choices { display: flex; gap: 8px; }
-.promo button {
-  font-size: clamp(28px, 8vw, 48px);
-  padding: 6px 12px;
-  background: #3d332c;
-}
-.controls {
+.promo button { font-size: clamp(28px, 8vw, 48px); padding: 6px 12px; }
+
+.game-layout {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
 }
-.share { text-align: center; }
-.code {
-  font-size: 2rem;
-  font-weight: 800;
-  letter-spacing: 0.3em;
-  margin: 8px 0;
-  color: #ffd98a;
-}
-.moves p { margin: 0; line-height: 1.7; word-break: break-word; }
-.badge-demo {
-  display: inline-block;
-  width: 1.4em;
-  height: 1.4em;
-  line-height: 1.4em;
-  text-align: center;
-  border-radius: 50%;
-  color: #fff;
-  background: var(--new);
-  font-weight: 800;
-  font-size: 0.85rem;
-}
-.legend p { margin: 6px 0; font-size: 0.92rem; }
-/* Wider screens: board on the left, panels stacked on the right. */
 @media (min-width: 900px) {
-  #game {
+  .game-layout {
     display: grid;
     grid-template-columns: auto 300px;
-    grid-template-rows: auto;
-    gap: 12px;
+    grid-template-rows: auto auto;
     justify-content: center;
     align-items: start;
-    width: 100%;
     max-width: 960px;
   }
-  #game .status { grid-column: 1 / -1; }
-  #game .board-wrap { grid-column: 1; grid-row: 2; }
-  #game .controls { grid-column: 1; grid-row: 3; }
-  #game > .panel,
-  #game > .share { grid-column: 2; width: 100%; max-width: none; }
-  #lobby { max-width: 420px; }
+  .game-layout .status { grid-column: 1 / -1; }
+  .game-layout .board-wrap { grid-column: 1; grid-row: 2; }
+  .game-layout .controls { grid-column: 1; grid-row: 3; }
+  .game-layout > .panel { grid-column: 2; max-width: none; }
+  .players { flex-direction: row; align-items: flex-start; max-width: 960px; }
+  .players > .panel { flex: 1; }
 }
   </style>
 </head>
@@ -259,95 +243,107 @@ input {
   </header>
 
   <main>
-    <section id="lobby" class="panel">
+    <section id="home" class="panel">
       <h2>Play online</h2>
-      <p class="muted">Create a game on one device, then share the code (or link) with a player on another device.</p>
-      <button id="create-btn" class="primary big">Create new game</button>
+      <p class="muted">Create a battle lobby, then share the code (or link) with a second player or add a bot.</p>
+      <button id="create-btn" class="primary big">Create new lobby</button>
       <div class="divider">or join one</div>
       <form id="join-form" class="join-form">
-        <input id="code-input" type="text" placeholder="Game code" maxlength="5" autocomplete="off" autocapitalize="characters" />
+        <input id="code-input" type="text" placeholder="Lobby code" maxlength="5" autocomplete="off" autocapitalize="characters" />
         <button type="submit" class="primary">Join</button>
       </form>
+      <p id="home-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="lobby" class="hidden">
+      <p class="lobby-code">Lobby code: <strong id="lobby-code"></strong></p>
+      <p id="lobby-status" class="status"></p>
+      <div class="players">
+        <div id="panel-w" class="panel player"></div>
+        <div id="panel-b" class="panel player"></div>
+      </div>
+      <div id="bot-box" class="panel"></div>
+      <div class="controls">
+        <button id="ready-btn" class="primary">Ready</button>
+        <button id="start-btn" class="primary">Start a game</button>
+        <button id="copy-btn">Copy lobby link</button>
+        <button id="lobby-leave-btn">Leave</button>
+      </div>
       <p id="lobby-error" class="error" role="alert"></p>
     </section>
 
     <section id="game" class="hidden">
-      <div id="status" class="status"></div>
-
-      <div class="board-wrap">
-        <div id="board" class="board" aria-label="Chess board"></div>
-        <div id="promo" class="promo hidden" role="dialog" aria-label="Choose promotion piece">
-          <p>Promote to:</p>
-          <div id="promo-choices"></div>
+      <div class="game-layout">
+        <div id="status" class="status"></div>
+        <div class="board-wrap">
+          <div id="board" class="board" aria-label="Chess board"></div>
+          <div id="promo" class="promo hidden" role="dialog" aria-label="Choose promotion piece">
+            <p>Promote to:</p>
+            <div id="promo-choices" class="row"></div>
+          </div>
         </div>
-      </div>
-
-      <div class="controls">
-        <button id="resign-btn" class="danger">Resign</button>
-        <button id="newgame-btn" class="primary hidden">New game</button>
-        <button id="leave-btn">Leave</button>
-      </div>
-
-      <div id="share" class="panel share hidden">
-        <p>Waiting for your opponent. Share this code:</p>
-        <p class="code" id="share-code"></p>
-        <p class="muted small">Or open <span id="share-link"></span> on the other device.</p>
-      </div>
-
-      <div class="panel moves">
-        <h3>Moves</h3>
-        <p id="move-list" class="muted">No moves yet.</p>
-      </div>
-
-      <div class="panel legend">
-        <h3>New pieces</h3>
-        <p><span class="badge-demo">S</span> <strong>Scout</strong> – moves like a pawn, and can also step diagonally forward into an empty square.</p>
-        <p><span class="badge-demo">L</span> <strong>Lancer</strong> – moves 1 or 2 squares straight forward from any rank; captures diagonally forward one square.</p>
+        <div class="controls">
+          <button id="resign-btn" class="danger">Resign</button>
+          <button id="newgame-btn" class="primary hidden">Back to lobby</button>
+          <button id="leave-btn">Leave</button>
+        </div>
+        <div class="panel">
+          <h3>Pieces</h3>
+          <p id="game-army" class="muted small"></p>
+        </div>
       </div>
     </section>
   </main>
 
   <script type="module">
-import { legalMoves, PIECE_NAMES, rowOf, colOf } from '/engine.js';
+import { legalMoves, PIECE_NAMES, COSTS, rowOf, colOf, validateArmy } from '/engine.js';
 
 const GLYPHS = {
-  w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙', s: '♙', l: '♙' },
-  b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟', s: '♟', l: '♟' },
+  w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
+  b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' },
 };
-const NEW_PIECES = { s: { badge: 'S', cls: 'scout' }, l: { badge: 'L', cls: 'lancer' } };
+const PICKABLE = ['p', 'n', 'b', 'r', 'q'];
 const SESSION_KEY = 'chess.session';
 const COLOR_NAME = { w: 'White', b: 'Black' };
 
 const $ = (id) => document.getElementById(id);
 const el = {
   connection: $('connection'),
-  lobby: $('lobby'),
-  game: $('game'),
+  home: $('home'),
+  homeError: $('home-error'),
   createBtn: $('create-btn'),
   joinForm: $('join-form'),
   codeInput: $('code-input'),
+  lobby: $('lobby'),
+  lobbyCode: $('lobby-code'),
+  lobbyStatus: $('lobby-status'),
+  panels: { w: $('panel-w'), b: $('panel-b') },
+  botBox: $('bot-box'),
+  readyBtn: $('ready-btn'),
+  startBtn: $('start-btn'),
+  copyBtn: $('copy-btn'),
+  lobbyLeaveBtn: $('lobby-leave-btn'),
   lobbyError: $('lobby-error'),
+  game: $('game'),
   status: $('status'),
   board: $('board'),
-  promo: $('promo'),
-  promoChoices: $('promo-choices'),
   resignBtn: $('resign-btn'),
   newgameBtn: $('newgame-btn'),
   leaveBtn: $('leave-btn'),
-  share: $('share'),
-  shareCode: $('share-code'),
-  shareLink: $('share-link'),
-  moveList: $('move-list'),
+  gameArmy: $('game-army'),
+  promo: $('promo'),
+  promoChoices: $('promo-choices'),
 };
 
-// Client-side view of the game, always replaced by the server's authoritative state.
-let view = null;        // last 'state' message from the server
-let selected = null;    // selected board square index (0..63, in board coordinates)
+// Latest state from the server. Always replaced by the server's authoritative view.
+let view = null;
+let selected = null;      // selected square on the game board
+let layoutSelected = null; // selected square in the lobby layout editor
 let socket = null;
 let reconnectTimer = null;
 
-const board = () => view.state.board;
 const myColor = () => view.color;
+const opponentOf = (c) => (c === 'w' ? 'b' : 'w');
 
 // ----- connection -----
 
@@ -357,13 +353,11 @@ function connect() {
 
   socket.addEventListener('open', () => {
     setConnection(true);
-    // Rejoin the saved game (after a reload, phone sleep, or network drop).
+    // Rejoin the saved lobby or game after a reload, phone sleep, or network drop.
     const saved = loadSession();
     if (saved) socket.send(JSON.stringify({ type: 'rejoin', ...saved }));
   });
-
   socket.addEventListener('message', (event) => handleServerMessage(JSON.parse(event.data)));
-
   socket.addEventListener('close', () => {
     setConnection(false);
     clearTimeout(reconnectTimer);
@@ -375,7 +369,7 @@ function send(msg) {
   if (socket && socket.readyState === WebSocket.OPEN) {
     socket.send(JSON.stringify(msg));
   } else {
-    showAlert('Not connected to the server. Reconnecting…');
+    showError('Not connected to the server. Reconnecting…');
   }
 }
 
@@ -386,46 +380,31 @@ function setConnection(online) {
 
 function handleServerMessage(msg) {
   switch (msg.type) {
-    case 'joined':
-      saveSession({ code: msg.code, color: msg.color, token: msg.token });
-      showGame(msg);
-      break;
-    case 'state':
+    case 'view':
       view = msg;
-      selected = null;
+      saveSession({ code: msg.code, color: msg.color, token: msg.token });
+      if (msg.phase !== 'lobby') selected = null;
       render();
       break;
     case 'presence':
       if (view) {
-        view.opponentConnected = msg.connected;
+        view.seats[opponentOf(view.color)].connected = msg.connected;
         render();
       }
       break;
     case 'error':
       if (msg.message === 'Game not found') {
-        // The saved seat no longer exists on the server (e.g. server restarted) – back to the lobby.
+        // The saved seat no longer exists on the server (e.g. server restarted) – back to the start.
         clearSession();
-        if (view) location.href = '/';
+        view = null;
+        render();
       }
-      if (view) {
-        showAlert(msg.message);
-      } else {
-        el.lobbyError.textContent = msg.message;
-      }
+      showError(msg.message);
       break;
   }
 }
 
-function showGame(msg) {
-  view = msg;
-  el.lobby.classList.add('hidden');
-  el.game.classList.remove('hidden');
-  el.lobbyError.textContent = '';
-  history.replaceState(null, '', `/?code=${msg.code}`);
-  render();
-}
-
-// ----- session persistence (so a phone that locks or drops network can rejoin) -----
+// ----- session persistence -----
 
 // sessionStorage (not localStorage) so two tabs in the same browser are separate players.
 function saveSession(session) {
@@ -442,25 +421,248 @@ function clearSession() {
   sessionStorage.removeItem(SESSION_KEY);
 }
 
-// ----- rendering -----
+// ----- screens -----
+
+function showError(text) {
+  if (!view) el.homeError.textContent = text;
+  else if (view.phase === 'lobby') el.lobbyError.textContent = text;
+  else showGameAlert(text);
+}
+
+function showGameAlert(text) {
+  el.status.textContent = text;
+  el.status.classList.add('alert');
+  clearTimeout(showGameAlert.timer);
+  showGameAlert.timer = setTimeout(() => renderGame(), 2500);
+}
 
 function render() {
+  el.home.classList.toggle('hidden', Boolean(view));
+  el.lobby.classList.toggle('hidden', !view || view.phase !== 'lobby');
+  el.game.classList.toggle('hidden', !view || view.phase !== 'playing');
   if (!view) return;
-  const { state, status, color } = view;
-  const flip = color === 'b';
+  if (view.phase === 'lobby') renderLobby();
+  else renderGame();
+}
+
+// ----- lobby -----
+
+// Squares shown in a player's panel: top row = pawn row, bottom row = back rank.
+function slotSquare(color, i) {
+  if (color === 'w') return 48 + i;
+  return i < 8 ? 8 + i : i - 8;
+}
+
+function seatTitle(color) {
+  const seat = view.seats[color];
+  if (seat.bot) return `Bot (${view.botMode}) · ${COLOR_NAME[color]}`;
+  if (!seat.taken) return `Player ${color === 'w' ? 1 : 2} · waiting…`;
+  const who = color === myColor() ? 'you' : 'opponent';
+  return `Player ${color === 'w' ? 1 : 2} (${who}) · ${COLOR_NAME[color]}`;
+}
+
+function renderLobby() {
+  el.lobbyCode.textContent = view.code;
+  const { w, b } = view.seats;
+  const bothReady = w.ready && b.ready;
+
+  el.lobbyStatus.textContent = !b.taken
+    ? 'Waiting for player 2. Share the code, or add a bot.'
+    : bothReady
+      ? 'Both ready. Press Start a game.'
+      : 'Choose your pieces and press Ready.';
+  el.lobbyStatus.classList.remove('alert');
+
+  for (const color of ['w', 'b']) renderPanel(color);
+  renderBotBox();
+
+  const me = view.seats[myColor()];
+  el.readyBtn.textContent = me.ready ? 'Not ready' : 'Ready';
+  el.readyBtn.className = me.ready ? '' : 'primary';
+  el.readyBtn.disabled = !me.taken || Boolean(validateArmy(me.army));
+  el.startBtn.disabled = !bothReady;
+}
+
+function renderPanel(color) {
+  const seat = view.seats[color];
+  const own = color === myColor();
+  const panel = el.panels[color];
+  panel.classList.toggle('ready', seat.ready);
+
+  const points = `${seat.cost}/${view.budget} points · ${seat.army.length + 1}/${view.maxPieces} pieces`;
+  let html = `<h3>${seatTitle(color)}</h3>
+    <p class="points">${seat.taken ? points : 'No player yet'}${seat.ready ? ' · <span class="muted">ready</span>' : ''}</p>`;
+
+  if (own && seat.taken && !seat.bot) html += pickerHtml(seat.army);
+
+  html += `<div class="side-grid">`;
+  for (let i = 0; i < 16; i++) {
+    const sq = slotSquare(color, i);
+    const entry = seat.layout.find(([s]) => s === sq);
+    const dark = (rowOf(sq) + colOf(sq)) % 2 === 1 ? ' dark' : '';
+    const mine = own && !seat.bot ? ' mine' : '';
+    const sel = own && layoutSelected === sq ? ' sel' : '';
+    const glyph = entry ? `<span class="piece-${color}">${GLYPHS[color][entry[1]]}</span>` : '';
+    html += `<div class="cell${dark}${mine}${sel}" data-action="place" data-sq="${sq}" title="${entry ? PIECE_NAMES[entry[1]] : ''}">${glyph}</div>`;
+  }
+  html += `</div>`;
+
+  if (own && seat.taken && !seat.bot) {
+    html += `<p class="muted small">Tap a piece, then tap a square on your two rows to move it. Pawns stay on the second row.</p>
+      <button data-action="reset-layout">Reset layout</button>`;
+  }
+
+  panel.innerHTML = html;
+}
+
+function pickerHtml(army) {
+  const count = (t) => army.filter((x) => x === t).length;
+  let html = `<div class="muted small">Your pieces (King always included, free)</div>`;
+  for (const t of PICKABLE) {
+    html += `<div class="pick">
+      <span>${GLYPHS[myColor()][t]} ${PIECE_NAMES[t]} (${COSTS[t]} pts)</span>
+      <span class="row">
+        <button data-action="dec" data-t="${t}">−</button>
+        <span class="count">${count(t)}</span>
+        <button data-action="inc" data-t="${t}">+</button>
+      </span>
+    </div>`;
+  }
+  return html;
+}
+
+function renderBotBox() {
+  const { b } = view.seats;
+  const modes = ['easy', 'medium', 'hard'].map((m) => `<option value="${m}" ${view.botMode === m ? 'selected' : ''}>${m}</option>`).join('');
+  if (b.bot) {
+    el.botBox.innerHTML = `<div class="row"><span>Bot plays Black.</span>
+      <select data-action="bot-mode">${modes}</select>
+      <button data-action="remove-bot">Remove bot</button></div>`;
+  } else if (!b.taken) {
+    el.botBox.innerHTML = `<div class="row"><span>No second player? Add a bot.</span>
+      <select data-action="bot-mode-new">${modes}</select>
+      <button class="primary" data-action="add-bot">Add bot</button></div>`;
+  } else {
+    el.botBox.innerHTML = `<p class="muted small">Player 2 has joined, so no bot is needed.</p>`;
+  }
+}
+
+// Lobby clicks are handled by one listener so re-rendering the panels is safe.
+el.lobby.addEventListener('click', (event) => {
+  const target = event.target.closest('[data-action]');
+  if (!target || !view || view.phase !== 'lobby') return;
+  const action = target.dataset.action;
+  const me = view.seats[myColor()];
+
+  if (action === 'place') {
+    const ownPanel = target.closest('.player').id === `panel-${myColor()}`;
+    if (!ownPanel || !me.taken || me.bot) return;
+    onLayoutTap(Number(target.dataset.sq));
+  } else if (action === 'inc' || action === 'dec') {
+    changeArmy(target.dataset.t, action === 'inc' ? 1 : -1);
+  } else if (action === 'reset-layout') {
+    layoutSelected = null;
+    send({ type: 'setLayout', layout: null });
+  } else if (action === 'add-bot') {
+    send({ type: 'addBot', mode: document.querySelector('[data-action="bot-mode-new"]').value });
+  } else if (action === 'remove-bot') {
+    send({ type: 'removeBot' });
+  }
+});
+
+el.lobby.addEventListener('change', (event) => {
+  if (event.target.dataset.action === 'bot-mode') {
+    send({ type: 'setBotMode', mode: event.target.value });
+  }
+});
+
+function changeArmy(t, delta) {
+  const army = [...view.seats[myColor()].army];
+  if (delta > 0) {
+    army.push(t);
+  } else {
+    const i = army.lastIndexOf(t);
+    if (i < 0) return;
+    army.splice(i, 1);
+  }
+  const error = validateArmy(army);
+  if (error) {
+    el.lobbyError.textContent = error;
+    return;
+  }
+  layoutSelected = null;
+  send({ type: 'setArmy', army });
+}
+
+// Tap a piece, then tap the target square. Tapping an own piece swaps the two squares.
+function onLayoutTap(sq) {
+  const seat = view.seats[myColor()];
+  const layout = seat.layout.map(([s, t]) => [s, t]);
+  const at = (s) => layout.find(([x]) => x === s);
+
+  if (layoutSelected === null) {
+    if (at(sq)) layoutSelected = sq;
+    renderLobby();
+    return;
+  }
+  if (layoutSelected === sq) {
+    layoutSelected = null;
+    renderLobby();
+    return;
+  }
+
+  const from = at(layoutSelected);
+  const to = at(sq);
+  if (from[1] === 'p' && !(myColor() === 'w' ? sq >= 48 && sq <= 55 : sq >= 8 && sq <= 15)) {
+    el.lobbyError.textContent = 'Pawns must stay on the second row.';
+    layoutSelected = null;
+    renderLobby();
+    return;
+  }
+  if (to && to[1] === 'p' && !(myColor() === 'w' ? layoutSelected >= 48 && layoutSelected <= 55 : layoutSelected >= 8 && layoutSelected <= 15)) {
+    el.lobbyError.textContent = 'Pawns must stay on the second row.';
+    layoutSelected = null;
+    renderLobby();
+    return;
+  }
+
+  from[0] = sq;
+  if (to) to[0] = layoutSelected;
+  layoutSelected = null;
+  send({ type: 'setLayout', layout });
+}
+
+el.readyBtn.addEventListener('click', () => {
+  const me = view.seats[myColor()];
+  send({ type: 'ready', value: !me.ready });
+});
+el.startBtn.addEventListener('click', () => send({ type: 'start' }));
+el.copyBtn.addEventListener('click', () => {
+  const link = `${location.origin}/?code=${view.code}`;
+  navigator.clipboard?.writeText(link);
+  el.lobbyError.textContent = `Link copied: ${link}`;
+});
+el.lobbyLeaveBtn.addEventListener('click', leave);
+
+// ----- game -----
+
+function renderGame() {
+  el.promo.classList.add('hidden');
+  const { state, status } = view;
+  const me = myColor();
+  const flip = me === 'b';
   const legal = legalMoves(state);
   const targets = selected === null ? [] : legal.filter((m) => m.from === selected);
   const targetSquares = new Map(targets.map((m) => [m.to, m]));
   const kingInCheck = status.check ? state.board.findIndex((p) => p && p.t === 'k' && p.c === state.turn) : -1;
+  const opponentConnected = view.seats[opponentOf(me)].connected;
 
   el.board.innerHTML = '';
   for (let d = 0; d < 64; d++) {
     const sq = flip ? 63 - d : d;
     const piece = state.board[sq];
     const cell = document.createElement('div');
-    const isLight = (rowOf(sq) + colOf(sq)) % 2 === 0;
-    cell.className = `sq ${isLight ? 'light' : 'dark'}`;
-    cell.dataset.sq = sq;
+    cell.className = `sq ${(rowOf(sq) + colOf(sq)) % 2 === 0 ? 'light' : 'dark'}`;
     if (state.last && (state.last.from === sq || state.last.to === sq)) cell.classList.add('last');
     if (sq === selected) cell.classList.add('selected');
     if (sq === kingInCheck) cell.classList.add('check');
@@ -471,31 +673,35 @@ function render() {
       span.className = `piece ${piece.c}`;
       span.textContent = GLYPHS[piece.c][piece.t];
       span.title = PIECE_NAMES[piece.t];
-      const newPiece = NEW_PIECES[piece.t];
-      if (newPiece) {
-        span.classList.add('new', newPiece.cls);
-        span.dataset.badge = newPiece.badge;
-      }
       cell.appendChild(span);
     }
-
-    // Coordinates on the edge squares of the visible board.
-    const displayRow = Math.floor(d / 8);
-    const displayCol = d % 8;
-    if (displayCol === 0) addCoord(cell, 'rank', String(8 - rowOf(sq)));
-    if (displayRow === 7) addCoord(cell, 'file', 'abcdefgh'[colOf(sq)]);
+    if (d % 8 === 0) addCoord(cell, 'rank', String(8 - rowOf(sq)));
+    if (Math.floor(d / 8) === 7) addCoord(cell, 'file', 'abcdefgh'[colOf(sq)]);
 
     cell.addEventListener('click', () => onSquareClick(sq));
     el.board.appendChild(cell);
   }
 
-  renderStatus();
-  renderControls();
-  renderMoves();
-  el.shareCode.textContent = view.code;
-  el.shareLink.textContent = `${location.origin}/?code=${view.code}`;
-  el.share.classList.toggle('hidden', !(myColor() === 'w' && !view.opponentConnected && view.moves.length === 0));
-  el.promo.classList.add('hidden');
+  el.status.textContent = gameStatusText(status, state, opponentConnected);
+  el.status.classList.toggle('alert', !status.over && (!opponentConnected || status.check));
+
+  el.resignBtn.classList.toggle('hidden', status.over);
+  el.newgameBtn.classList.toggle('hidden', !status.over);
+  const armies = ['w', 'b'].map((c) => `${COLOR_NAME[c]}: ${view.seats[c].bot ? 'bot' : 'player'} · ${view.seats[c].army.map((t) => PIECE_NAMES[t]).join(', ') || 'none'}`);
+  el.gameArmy.textContent = armies.join(' | ');
+}
+
+function gameStatusText(status, state, opponentConnected) {
+  const me = COLOR_NAME[myColor()];
+  if (status.over) {
+    if (status.result === 'checkmate') return `Checkmate! ${COLOR_NAME[status.winner]} wins.`;
+    if (status.result === 'stalemate') return 'Stalemate – draw.';
+    if (status.result === 'draw') return `Draw (${status.reason}).`;
+    if (status.result === 'resign') return `${COLOR_NAME[status.winner]} wins by resignation.`;
+  }
+  if (!opponentConnected) return `You are ${me}. Opponent disconnected – waiting for them to return…`;
+  if (state.turn === myColor()) return `You are ${me}. ${status.check ? 'Your turn – you are in check!' : 'Your turn'}`;
+  return `You are ${me}. ${COLOR_NAME[state.turn]} to move${status.check ? ' (check)' : ''}`;
 }
 
 function addCoord(cell, kind, text) {
@@ -505,65 +711,12 @@ function addCoord(cell, kind, text) {
   cell.appendChild(span);
 }
 
-function renderStatus() {
-  const { status, state, opponentConnected } = view;
-  const me = COLOR_NAME[myColor()];
-  let text;
-  let alert = false;
-
-  if (status.over) {
-    if (status.result === 'checkmate') text = `Checkmate! ${COLOR_NAME[status.winner]} wins.`;
-    else if (status.result === 'stalemate') text = 'Stalemate – draw.';
-    else if (status.result === 'draw') text = `Draw (${status.reason}).`;
-    else if (status.result === 'resign') text = `${COLOR_NAME[status.winner]} wins by resignation.`;
-  } else if (!opponentConnected && view.moves.length === 0 && myColor() === 'w') {
-    text = 'Waiting for opponent to join…';
-  } else if (!opponentConnected) {
-    text = 'Opponent disconnected – waiting for them to return…';
-    alert = true;
-  } else if (state.turn === myColor()) {
-    text = status.check ? 'Your turn – you are in check!' : 'Your turn';
-    alert = status.check;
-  } else {
-    text = `${COLOR_NAME[state.turn]} to move${status.check ? ' (check)' : ''}`;
-  }
-
-  el.status.textContent = `You are ${me}. ${text}`;
-  el.status.classList.toggle('alert', alert);
-}
-
-function renderControls() {
-  const over = view.status.over;
-  el.resignBtn.classList.toggle('hidden', over);
-  el.newgameBtn.classList.toggle('hidden', !over);
-}
-
-function renderMoves() {
-  if (view.moves.length === 0) {
-    el.moveList.textContent = 'No moves yet.';
-    return;
-  }
-  el.moveList.textContent = view.moves
-    .map((m, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${m}` : m))
-    .join('  ');
-}
-
-function showAlert(text) {
-  el.status.textContent = text;
-  el.status.classList.add('alert');
-  clearTimeout(showAlert.timer);
-  showAlert.timer = setTimeout(() => render(), 2500);
-}
-
-// ----- input -----
-
 function onSquareClick(sq) {
-  if (!view || view.status.over) return;
+  if (!view || view.phase !== 'playing' || view.status.over) return;
   if (view.state.turn !== myColor()) {
-    showAlert('Please wait – it is not your turn.');
+    showGameAlert('Please wait – it is not your turn.');
     return;
   }
-
   if (selected !== null) {
     const options = legalMoves(view.state).filter((m) => m.from === selected && m.to === sq);
     if (options.length > 0) {
@@ -572,16 +725,13 @@ function onSquareClick(sq) {
       return;
     }
   }
-
-  const piece = board()[sq];
+  const piece = view.state.board[sq];
   selected = piece && piece.c === myColor() && selected !== sq ? sq : null;
-  render();
+  renderGame();
 }
 
 function showPromotion(options) {
   el.promoChoices.innerHTML = '';
-  const wrap = document.createElement('div');
-  wrap.className = 'promo-choices';
   for (const move of options) {
     const btn = document.createElement('button');
     btn.textContent = GLYPHS[myColor()][move.promo];
@@ -591,38 +741,41 @@ function showPromotion(options) {
       send({ type: 'move', from: move.from, to: move.to, promo: move.promo });
       el.promo.classList.add('hidden');
     });
-    wrap.appendChild(btn);
+    el.promoChoices.appendChild(btn);
   }
-  el.promoChoices.appendChild(wrap);
   el.promo.classList.remove('hidden');
 }
-
-el.createBtn.addEventListener('click', () => send({ type: 'create' }));
-
-el.joinForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  el.lobbyError.textContent = '';
-  const code = el.codeInput.value.trim().toUpperCase();
-  if (!code) {
-    el.lobbyError.textContent = 'Enter the game code.';
-    return;
-  }
-  send({ type: 'join', code });
-});
 
 el.resignBtn.addEventListener('click', () => {
   if (confirm('Resign this game?')) send({ type: 'resign' });
 });
 el.newgameBtn.addEventListener('click', () => send({ type: 'newgame' }));
-el.leaveBtn.addEventListener('click', () => {
+el.leaveBtn.addEventListener('click', leave);
+
+// ----- home -----
+
+el.createBtn.addEventListener('click', () => send({ type: 'create' }));
+el.joinForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  el.homeError.textContent = '';
+  const code = el.codeInput.value.trim().toUpperCase();
+  if (!code) {
+    el.homeError.textContent = 'Enter the lobby code.';
+    return;
+  }
+  send({ type: 'join', code });
+});
+
+function leave() {
   clearSession();
   location.href = '/';
-});
+}
 
 // Opening the shared link pre-fills the code.
 const urlCode = new URLSearchParams(location.search).get('code');
 if (urlCode) el.codeInput.value = urlCode.toUpperCase();
 
+render();
 connect();
   </script>
 </body>

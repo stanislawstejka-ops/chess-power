@@ -1,20 +1,19 @@
-// Chess rules engine shared by the server (move validation) and the browser client.
+// Chess rules engine shared by the server (move validation, bot) and the browser client.
 //
-// Board: array of 64 squares, index 0 = a8 (top-left from White's view), index 63 = h1.
+// Board: 64 squares, index 0 = a8 (top-left from White's view), index 63 = h1.
 // Piece: { t: type, c: 'w' | 'b' }, or null for an empty square.
-//
-// Piece types:
-//   p = Pawn    – classic pawn
-//   s = Scout   – NEW: moves like a pawn, and may also step diagonally forward into an empty square
-//   l = Lancer  – NEW: moves 1 or 2 squares straight forward from ANY rank, captures diagonally forward
-//   n, b, r, q, k – knight, bishop, rook, queen, king (standard)
+// Army: the non-King pieces a player picked in the lobby. The King is always present and costs 0.
+// Layout: [[square, type], ...] including the King. It says where each piece starts the game.
 
-export const PIECE_NAMES = {
-  p: 'Pawn', s: 'Scout', l: 'Lancer', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King',
-};
+export const PIECE_NAMES = { k: 'King', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight', p: 'Pawn' };
+export const COSTS = { p: 1, n: 2, b: 2, r: 3, q: 4, k: 0 };
+export const BUDGET = 20;
+export const MAX_PIECES = 16;
+export const MAX_PAWNS = 8;
+export const DEFAULT_ARMY = ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p', 'n', 'n', 'b', 'b', 'q'];
 
-const PAWN_TYPES = ['p', 's', 'l'];
 const PROMOTION_TYPES = ['q', 'r', 'b', 'n'];
+const BACK_RANK = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
 const KNIGHT_D = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
 const KING_D = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
 const BISHOP_D = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
@@ -24,46 +23,94 @@ export const rowOf = (i) => i >> 3;
 export const colOf = (i) => i & 7;
 const inside = (r, f) => r >= 0 && r < 8 && f >= 0 && f < 8;
 const opponent = (c) => (c === 'w' ? 'b' : 'w');
+const sameTypes = (a, b) => [...a].sort().join() === [...b].sort().join();
 
 export const sqName = (i) => 'abcdefgh'[colOf(i)] + (8 - rowOf(i));
 
-export function initialState({ newPawns = true } = {}) {
-  const back = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
+export function armyCost(army) {
+  return army.reduce((sum, t) => sum + COSTS[t], 0);
+}
+
+// Returns an error message, or null when the army is allowed.
+export function validateArmy(army) {
+  if (!Array.isArray(army) || army.some((t) => t === 'k' || !(t in COSTS))) return 'Choose pieces from the list';
+  if (army.length + 1 > MAX_PIECES) return `Max ${MAX_PIECES} pieces`;
+  if (armyCost(army) > BUDGET) return `Over the ${BUDGET}-point budget`;
+  if (army.filter((t) => t === 'q').length !== 1) return 'You need exactly one Queen';
+  if (army.filter((t) => t === 'p').length > MAX_PAWNS) return `Max ${MAX_PAWNS} pawns`;
+  return null;
+}
+
+// Returns an error message, or null when the layout is allowed for this colour and army.
+export function validateLayout(color, army, layout) {
+  if (!Array.isArray(layout)) return 'Invalid layout';
+  const [lo, hi] = color === 'w' ? [48, 63] : [0, 15];
+  const pawnLo = color === 'w' ? 48 : 8;
+  const seen = new Set();
+  for (const entry of layout) {
+    if (!Array.isArray(entry) || entry.length !== 2) return 'Invalid layout';
+    const [sq, t] = entry;
+    if (!Number.isInteger(sq) || sq < lo || sq > hi) return 'Pieces must stay on your two rows';
+    if (!(t in COSTS)) return 'Unknown piece';
+    if (seen.has(sq)) return 'Two pieces on one square';
+    if (t === 'p' && (sq < pawnLo || sq >= pawnLo + 8)) return 'Pawns must stay on the second row';
+    seen.add(sq);
+  }
+  if (!sameTypes(layout.map(([, t]) => t), [...army, 'k'])) return 'Layout must use exactly your pieces';
+  return null;
+}
+
+// Standard-looking start: each piece on its usual back-rank square, pawns on the second row.
+export function defaultLayout(color, army) {
+  const home = color === 'w' ? 56 : 0;
+  const pawnRow = color === 'w' ? 48 : 8;
+  const layout = [];
+  const usedBack = Array(8).fill(false);
+  const overflow = [];
+  for (const t of [...army, 'k']) {
+    if (t === 'p') continue;
+    let f = BACK_RANK.findIndex((bt, i) => bt === t && !usedBack[i]);
+    if (f < 0) f = usedBack.findIndex((u) => !u);
+    if (f < 0) {
+      overflow.push(t);
+      continue;
+    }
+    usedBack[f] = true;
+    layout.push([home + f, t]);
+  }
+  const pawns = army.filter((t) => t === 'p');
+  pawns.forEach((t, i) => layout.push([pawnRow + i, t]));
+  overflow.forEach((t, i) => layout.push([pawnRow + pawns.length + i, t]));
+  return layout;
+}
+
+// layouts = { w: [[sq, type], ...], b: [[sq, type], ...] }
+export function initialState(layouts) {
   const board = Array(64).fill(null);
-  for (let f = 0; f < 8; f++) {
-    board[f] = { t: back[f], c: 'b' };
-    board[8 + f] = { t: 'p', c: 'b' };
-    board[48 + f] = { t: 'p', c: 'w' };
-    board[56 + f] = { t: back[f], c: 'w' };
+  for (const c of ['w', 'b']) {
+    for (const [sq, t] of layouts[c]) board[sq] = { t, c };
   }
-  if (newPawns) {
-    // Each side swaps its b-pawn for a Lancer and its g-pawn for a Scout.
-    board[9] = { t: 'l', c: 'b' };
-    board[14] = { t: 's', c: 'b' };
-    board[49] = { t: 'l', c: 'w' };
-    board[54] = { t: 's', c: 'w' };
+  const castling = { w: { k: false, q: false }, b: { k: false, q: false } };
+  for (const c of ['w', 'b']) {
+    const home = c === 'w' ? 60 : 4;
+    const own = (sq, t) => board[sq] && board[sq].t === t && board[sq].c === c;
+    if (!own(home, 'k')) continue;
+    castling[c].k = own(home + 3, 'r');
+    castling[c].q = own(home - 4, 'r');
   }
-  return {
-    board,
-    turn: 'w',
-    castling: { w: { k: true, q: true }, b: { k: true, q: true } },
-    ep: null,
-    halfmove: 0,
-    fullmove: 1,
-    last: null,
-  };
+  return { board, turn: 'w', castling, ep: null, halfmove: 0, fullmove: 1, last: null };
 }
 
 export function isAttacked(board, sq, by) {
   const r = rowOf(sq);
   const f = colOf(sq);
 
-  // Pawn-like attackers (pawn, scout, lancer) capture one step diagonally forward.
+  // Pawns capture one step diagonally forward, so they attack from one row behind the target.
   const attackerRow = r - (by === 'w' ? -1 : 1);
   for (const df of [-1, 1]) {
     if (!inside(attackerRow, f + df)) continue;
     const p = board[attackerRow * 8 + f + df];
-    if (p && p.c === by && PAWN_TYPES.includes(p.t)) return true;
+    if (p && p.c === by && p.t === 'p') return true;
   }
 
   for (const [dr, df] of KNIGHT_D) {
@@ -118,7 +165,7 @@ function pseudoMoves(st, color) {
     const r = rowOf(from);
     const f = colOf(from);
 
-    if (PAWN_TYPES.includes(p.t)) {
+    if (p.t === 'p') {
       const addPawnMove = (to) => {
         if (rowOf(to) === lastRow) {
           for (const promo of PROMOTION_TYPES) moves.push({ from, to, promo });
@@ -131,24 +178,13 @@ function pseudoMoves(st, color) {
       if (inside(r1, f) && !board[r1 * 8 + f]) {
         addPawnMove(r1 * 8 + f);
         const r2 = r + 2 * fwd;
-        const canDouble = p.t === 'l' || r === homeRow;
-        if (canDouble && inside(r2, f) && !board[r2 * 8 + f]) addPawnMove(r2 * 8 + f);
+        if (r === homeRow && !board[r2 * 8 + f]) addPawnMove(r2 * 8 + f);
       }
-
       for (const df of [-1, 1]) {
         if (!inside(r1, f + df)) continue;
         const to = r1 * 8 + f + df;
         const target = board[to];
-        if (p.t === 'l') {
-          if (target && target.c === enemy) addPawnMove(to);
-        } else if (target && target.c === enemy) {
-          addPawnMove(to);
-        } else if (!target && to === st.ep && p.t === 'p') {
-          addPawnMove(to);
-        } else if (!target && p.t === 's') {
-          // Scout's extra diagonal step (non-capturing).
-          addPawnMove(to);
-        }
+        if ((target && target.c === enemy) || (!target && to === st.ep)) addPawnMove(to);
       }
       continue;
     }
@@ -235,7 +271,7 @@ export function applyMove(st, m) {
   }
 
   const ep = p.t === 'p' && Math.abs(m.to - m.from) === 16 ? (m.from + m.to) / 2 : null;
-  const resetsHalfmove = PAWN_TYPES.includes(p.t) || Boolean(captured);
+  const resetsHalfmove = p.t === 'p' || Boolean(captured);
 
   return {
     board,
@@ -269,4 +305,74 @@ export function gameStatus(st) {
   }
   if (st.halfmove >= 100) return { over: true, result: 'draw', reason: 'fifty-move rule', check };
   return { over: false, check };
+}
+
+// ----- bot -----
+
+// Material values used only by the bot's evaluation (independent of lobby point costs).
+const VALUE = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+const SEARCH_DEPTH = { medium: 2, hard: 3 };
+
+function materialScore(st, me) {
+  let score = 0;
+  for (const p of st.board) {
+    if (p) score += (p.c === me ? 1 : -1) * VALUE[p.t];
+  }
+  return score;
+}
+
+function search(st, depth, alpha, beta, me) {
+  const moves = legalMoves(st);
+  if (moves.length === 0) {
+    if (!inCheck(st.board, st.turn)) return 0;
+    return st.turn === me ? -100000 : 100000;
+  }
+  if (depth === 0) return materialScore(st, me);
+
+  const maximizing = st.turn === me;
+  let best = maximizing ? -Infinity : Infinity;
+  for (const m of moves) {
+    const v = search(applyMove(st, m), depth - 1, alpha, beta, me);
+    if (maximizing) {
+      best = Math.max(best, v);
+      alpha = Math.max(alpha, v);
+    } else {
+      best = Math.min(best, v);
+      beta = Math.min(beta, v);
+    }
+    if (beta <= alpha) break;
+  }
+  return best;
+}
+
+// mode: 'easy' (random legal move), 'medium' (2-move search), 'hard' (3-move search).
+export function chooseBotMove(st, mode) {
+  const moves = legalMoves(st);
+  if (moves.length === 0) return null;
+  if (mode === 'easy') return moves[Math.floor(Math.random() * moves.length)];
+
+  const depth = SEARCH_DEPTH[mode] || SEARCH_DEPTH.medium;
+  const me = st.turn;
+  let best = null;
+  let bestScore = -Infinity;
+  // Random order first, so equally good moves are not always picked in the same order.
+  for (const m of moves.sort(() => Math.random() - 0.5)) {
+    const score = search(applyMove(st, m), depth - 1, -Infinity, Infinity, me);
+    if (score > bestScore) {
+      bestScore = score;
+      best = m;
+    }
+  }
+  return best;
+}
+
+// A random legal army for the bot: Queen first, then random pieces while it fits the budget.
+export function randomArmy() {
+  const army = ['q'];
+  const pool = ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p', 'n', 'n', 'b', 'b', 'r', 'r'];
+  for (const t of pool.sort(() => Math.random() - 0.5)) {
+    const candidate = [...army, t];
+    if (validateArmy(candidate) === null) army.push(t);
+  }
+  return army;
 }

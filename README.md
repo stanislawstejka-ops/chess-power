@@ -1,11 +1,15 @@
 # Chess Multiplayer
 
-Online chess for two players on separate devices (PC or phone), with two extra pawns:
-
-- **Scout (S)** – moves like a pawn, and can also step diagonally forward into an empty square.
-- **Lancer (L)** – moves 1 or 2 squares straight forward from any rank; captures diagonally forward one square.
+Online chess for two players on separate devices (PC or phone), or one player against a bot.
 
 Full chess rules are included: check/checkmate, stalemate, castling, en passant, promotion and the 50-move rule.
+
+## Battle lobby
+
+- Player 1 creates a lobby and shares the code or link. Player 2 joins with the code, or Player 1 adds a bot (Easy, Medium or Hard). The bot plays Black.
+- Each player picks an army from a budget of 20 points, with at most 16 pieces (King included). Costs: Pawn 1, Knight 2, Bishop 2, Rook 3, Queen 4. The Queen is required, the King is free, and there are at most 8 pawns.
+- The army starts in a default layout. Tap a piece, then tap a square on your own two rows to move it. Pawns stay on the second row.
+- When both players press **Ready**, **Start a game** becomes available.
 
 ## Run locally
 
@@ -14,7 +18,7 @@ npm install
 npm start
 ```
 
-Open `http://localhost:3000`. Player one creates a game and shares the code or link; player two enters the code and joins.
+Open `http://localhost:3000`. Player one creates a lobby and shares the code or link; player two enters the code and joins.
 
 ## Put it online for free with Render
 
