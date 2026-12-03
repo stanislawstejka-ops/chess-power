@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#2b2118" />
+  <title>Chess Multiplayer</title>
+  <style>
+:root {
+  --light: #f0d9b5;
+  --dark: #b58863;
+  --sel: #f6f669;
+  --last: #cdd26a;
+  --check: #e5484d;
+  --target: rgba(20, 85, 30, 0.45);
+  --bg: #1f1a16;
+  --panel: #2b2420;
+  --text: #f5efe6;
+  --muted: #b9ab98;
+  --accent: #4f9d69;
+  --danger: #b84a3e;
+  --new: #5b8def;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: var(--panel);
+}
+h1 { font-size: 1.3rem; margin: 0; }
+h2 { margin-top: 0; }
+h3 { margin: 0 0 6px; font-size: 1rem; }
+main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px;
+  gap: 12px;
+}
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.error { color: #ff8a80; min-height: 1.2em; }
+.connection { font-size: 0.8rem; color: var(--muted); }
+.connection.online { color: #8fdc9f; }
+.connection.offline { color: #ff8a80; }
+.panel {
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 16px;
+  width: 100%;
+  max-width: 600px;
+}
+button {
+  font: inherit;
+  color: var(--text);
+  background: #3d332c;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 16px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:active { filter: brightness(1.2); }
+button.primary { background: var(--accent); }
+button.danger { background: var(--danger); }
+button.big { font-size: 1.1rem; width: 100%; padding: 14px; }
+input {
+  font: inherit;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #5a4d42;
+  background: #15110e;
+  color: var(--text);
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  width: 100%;
+  min-width: 0;
+}
+.divider {
+  text-align: center;
+  color: var(--muted);
+  margin: 18px 0;
+}
+.join-form { display: flex; gap: 8px; }
+.status {
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-align: center;
+  min-height: 1.6em;
+  max-width: 600px;
+  width: 100%;
+}
+.status.alert { color: #ff8a80; }
+.board-wrap {
+  position: relative;
+  width: min(94vw, calc(100vh - 230px), 560px);
+  aspect-ratio: 1;
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  width: 100%;
+  height: 100%;
+  border: 6px solid #3a2c20;
+  border-radius: 4px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sq {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background: var(--light);
+  touch-action: manipulation;
+}
+.sq.dark { background: var(--dark); }
+.sq.last { background: var(--last); }
+.sq.dark.last { background: #aaa23a; }
+.sq.selected { background: var(--sel); }
+.sq.check { background: radial-gradient(circle, var(--check) 0%, transparent 75%); }
+.sq.target::after {
+  content: "";
+  position: absolute;
+  width: 30%;
+  height: 30%;
+  border-radius: 50%;
+  background: var(--target);
+  pointer-events: none;
+}
+.sq.capture::after {
+  content: "";
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+  border: 5px solid var(--target);
+  pointer-events: none;
+}
+.sq .coord {
+  position: absolute;
+  font-size: clamp(8px, 1.6vw, 11px);
+  font-weight: 700;
+  opacity: 0.7;
+  pointer-events: none;
+}
+.sq .coord.file { right: 2px; bottom: 1px; }
+.sq .coord.rank { left: 3px; top: 1px; }
+.sq.light .coord, .sq.dark .coord { color: rgba(0, 0, 0, 0.55); }
+.piece {
+  font-size: clamp(28px, 8.5vw, 62px);
+  line-height: 1;
+  pointer-events: none;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.35);
+}
+.piece.w { color: #fffdf7; -webkit-text-stroke: 1px #2a2118; }
+.piece.b { color: #151110; }
+/* Lancer and Scout are pawns with a letter badge and a coloured ring. */
+.piece.new::before {
+  content: attr(data-badge);
+  position: absolute;
+  right: 6%;
+  top: 4%;
+  font-size: clamp(10px, 2.2vw, 14px);
+  font-weight: 800;
+  width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--new);
+  pointer-events: none;
+}
+.piece.new.scout::before { background: #d9822b; }
+.piece.new.lancer::before { background: #7a4fd8; }
+.promo {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(0, 0, 0, 0.75);
+  border-radius: 6px;
+}
+.promo-choices { display: flex; gap: 8px; }
+.promo button {
+  font-size: clamp(28px, 8vw, 48px);
+  padding: 6px 12px;
+  background: #3d332c;
+}
+.controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.share { text-align: center; }
+.code {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  margin: 8px 0;
+  color: #ffd98a;
+}
+.moves p { margin: 0; line-height: 1.7; word-break: break-word; }
+.badge-demo {
+  display: inline-block;
+  width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--new);
+  font-weight: 800;
+  font-size: 0.85rem;
+}
+.legend p { margin: 6px 0; font-size: 0.92rem; }
+/* Wider screens: board on the left, panels stacked on the right. */
+@media (min-width: 900px) {
+  #game {
+    display: grid;
+    grid-template-columns: auto 300px;
+    grid-template-rows: auto;
+    gap: 12px;
+    justify-content: center;
+    align-items: start;
+    width: 100%;
+    max-width: 960px;
+  }
+  #game .status { grid-column: 1 / -1; }
+  #game .board-wrap { grid-column: 1; grid-row: 2; }
+  #game .controls { grid-column: 1; grid-row: 3; }
+  #game > .panel,
+  #game > .share { grid-column: 2; width: 100%; max-width: none; }
+  #lobby { max-width: 420px; }
+}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>♞ Chess</h1>
+    <span id="connection" class="connection">connecting…</span>
+  </header>
+
+  <main>
+    <section id="lobby" class="panel">
+      <h2>Play online</h2>
+      <p class="muted">Create a game on one device, then share the code (or link) with a player on another device.</p>
+      <button id="create-btn" class="primary big">Create new game</button>
+      <div class="divider">or join one</div>
+      <form id="join-form" class="join-form">
+        <input id="code-input" type="text" placeholder="Game code" maxlength="5" autocomplete="off" autocapitalize="characters" />
+        <button type="submit" class="primary">Join</button>
+      </form>
+      <p id="lobby-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="game" class="hidden">
+      <div id="status" class="status"></div>
+
+      <div class="board-wrap">
+        <div id="board" class="board" aria-label="Chess board"></div>
+        <div id="promo" class="promo hidden" role="dialog" aria-label="Choose promotion piece">
+          <p>Promote to:</p>
+          <div id="promo-choices"></div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="resign-btn" class="danger">Resign</button>
+        <button id="newgame-btn" class="primary hidden">New game</button>
+        <button id="leave-btn">Leave</button>
+      </div>
+
+      <div id="share" class="panel share hidden">
+        <p>Waiting for your opponent. Share this code:</p>
+        <p class="code" id="share-code"></p>
+        <p class="muted small">Or open <span id="share-link"></span> on the other device.</p>
+      </div>
+
+      <div class="panel moves">
+        <h3>Moves</h3>
+        <p id="move-list" class="muted">No moves yet.</p>
+      </div>
+
+      <div class="panel legend">
+        <h3>New pieces</h3>
+        <p><span class="badge-demo">S</span> <strong>Scout</strong> – moves like a pawn, and can also step diagonally forward into an empty square.</p>
+        <p><span class="badge-demo">L</span> <strong>Lancer</strong> – moves 1 or 2 squares straight forward from any rank; captures diagonally forward one square.</p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+import { legalMoves, PIECE_NAMES, rowOf, colOf } from '/engine.js';
+
+const GLYPHS = {
+  w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙', s: '♙', l: '♙' },
+  b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟', s: '♟', l: '♟' },
+};
+const NEW_PIECES = { s: { badge: 'S', cls: 'scout' }, l: { badge: 'L', cls: 'lancer' } };
+const SESSION_KEY = 'chess.session';
+const COLOR_NAME = { w: 'White', b: 'Black' };
+
+const $ = (id) => document.getElementById(id);
+const el = {
+  connection: $('connection'),
+  lobby: $('lobby'),
+  game: $('game'),
+  createBtn: $('create-btn'),
+  joinForm: $('join-form'),
+  codeInput: $('code-input'),
+  lobbyError: $('lobby-error'),
+  status: $('status'),
+  board: $('board'),
+  promo: $('promo'),
+  promoChoices: $('promo-choices'),
+  resignBtn: $('resign-btn'),
+  newgameBtn: $('newgame-btn'),
+  leaveBtn: $('leave-btn'),
+  share: $('share'),
+  shareCode: $('share-code'),
+  shareLink: $('share-link'),
+  moveList: $('move-list'),
+};
+
+// Client-side view of the game, always replaced by the server's authoritative state.
+let view = null;        // last 'state' message from the server
+let selected = null;    // selected board square index (0..63, in board coordinates)
+let socket = null;
+let reconnectTimer = null;
+
+const board = () => view.state.board;
+const myColor = () => view.color;
+
+// ----- connection -----
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  socket = new WebSocket(`${proto}://${location.host}`);
+
+  socket.addEventListener('open', () => {
+    setConnection(true);
+    // Rejoin the saved game (after a reload, phone sleep, or network drop).
+    const saved = loadSession();
+    if (saved) socket.send(JSON.stringify({ type: 'rejoin', ...saved }));
+  });
+
+  socket.addEventListener('message', (event) => handleServerMessage(JSON.parse(event.data)));
+
+  socket.addEventListener('close', () => {
+    setConnection(false);
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(connect, 1500);
+  });
+}
+
+function send(msg) {
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify(msg));
+  } else {
+    showAlert('Not connected to the server. Reconnecting…');
+  }
+}
+
+function setConnection(online) {
+  el.connection.textContent = online ? 'online' : 'offline – reconnecting…';
+  el.connection.className = `connection ${online ? 'online' : 'offline'}`;
+}
+
+function handleServerMessage(msg) {
+  switch (msg.type) {
+    case 'joined':
+      saveSession({ code: msg.code, color: msg.color, token: msg.token });
+      showGame(msg);
+      break;
+    case 'state':
+      view = msg;
+      selected = null;
+      render();
+      break;
+    case 'presence':
+      if (view) {
+        view.opponentConnected = msg.connected;
+        render();
+      }
+      break;
+    case 'error':
+      if (msg.message === 'Game not found') {
+        // The saved seat no longer exists on the server (e.g. server restarted) – back to the lobby.
+        clearSession();
+        if (view) location.href = '/';
+      }
+      if (view) {
+        showAlert(msg.message);
+      } else {
+        el.lobbyError.textContent = msg.message;
+      }
+      break;
+  }
+}
+
+function showGame(msg) {
+  view = msg;
+  el.lobby.classList.add('hidden');
+  el.game.classList.remove('hidden');
+  el.lobbyError.textContent = '';
+  history.replaceState(null, '', `/?code=${msg.code}`);
+  render();
+}
+
+// ----- session persistence (so a phone that locks or drops network can rejoin) -----
+
+// sessionStorage (not localStorage) so two tabs in the same browser are separate players.
+function saveSession(session) {
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+}
+function loadSession() {
+  try {
+    return JSON.parse(sessionStorage.getItem(SESSION_KEY));
+  } catch {
+    return null;
+  }
+}
+function clearSession() {
+  sessionStorage.removeItem(SESSION_KEY);
+}
+
+// ----- rendering -----
+
+function render() {
+  if (!view) return;
+  const { state, status, color } = view;
+  const flip = color === 'b';
+  const legal = legalMoves(state);
+  const targets = selected === null ? [] : legal.filter((m) => m.from === selected);
+  const targetSquares = new Map(targets.map((m) => [m.to, m]));
+  const kingInCheck = status.check ? state.board.findIndex((p) => p && p.t === 'k' && p.c === state.turn) : -1;
+
+  el.board.innerHTML = '';
+  for (let d = 0; d < 64; d++) {
+    const sq = flip ? 63 - d : d;
+    const piece = state.board[sq];
+    const cell = document.createElement('div');
+    const isLight = (rowOf(sq) + colOf(sq)) % 2 === 0;
+    cell.className = `sq ${isLight ? 'light' : 'dark'}`;
+    cell.dataset.sq = sq;
+    if (state.last && (state.last.from === sq || state.last.to === sq)) cell.classList.add('last');
+    if (sq === selected) cell.classList.add('selected');
+    if (sq === kingInCheck) cell.classList.add('check');
+    if (targetSquares.has(sq)) cell.classList.add(piece ? 'capture' : 'target');
+
+    if (piece) {
+      const span = document.createElement('span');
+      span.className = `piece ${piece.c}`;
+      span.textContent = GLYPHS[piece.c][piece.t];
+      span.title = PIECE_NAMES[piece.t];
+      const newPiece = NEW_PIECES[piece.t];
+      if (newPiece) {
+        span.classList.add('new', newPiece.cls);
+        span.dataset.badge = newPiece.badge;
+      }
+      cell.appendChild(span);
+    }
+
+    // Coordinates on the edge squares of the visible board.
+    const displayRow = Math.floor(d / 8);
+    const displayCol = d % 8;
+    if (displayCol === 0) addCoord(cell, 'rank', String(8 - rowOf(sq)));
+    if (displayRow === 7) addCoord(cell, 'file', 'abcdefgh'[colOf(sq)]);
+
+    cell.addEventListener('click', () => onSquareClick(sq));
+    el.board.appendChild(cell);
+  }
+
+  renderStatus();
+  renderControls();
+  renderMoves();
+  el.shareCode.textContent = view.code;
+  el.shareLink.textContent = `${location.origin}/?code=${view.code}`;
+  el.share.classList.toggle('hidden', !(myColor() === 'w' && !view.opponentConnected && view.moves.length === 0));
+  el.promo.classList.add('hidden');
+}
+
+function addCoord(cell, kind, text) {
+  const span = document.createElement('span');
+  span.className = `coord ${kind}`;
+  span.textContent = text;
+  cell.appendChild(span);
+}
+
+function renderStatus() {
+  const { status, state, opponentConnected } = view;
+  const me = COLOR_NAME[myColor()];
+  let text;
+  let alert = false;
+
+  if (status.over) {
+    if (status.result === 'checkmate') text = `Checkmate! ${COLOR_NAME[status.winner]} wins.`;
+    else if (status.result === 'stalemate') text = 'Stalemate – draw.';
+    else if (status.result === 'draw') text = `Draw (${status.reason}).`;
+    else if (status.result === 'resign') text = `${COLOR_NAME[status.winner]} wins by resignation.`;
+  } else if (!opponentConnected && view.moves.length === 0 && myColor() === 'w') {
+    text = 'Waiting for opponent to join…';
+  } else if (!opponentConnected) {
+    text = 'Opponent disconnected – waiting for them to return…';
+    alert = true;
+  } else if (state.turn === myColor()) {
+    text = status.check ? 'Your turn – you are in check!' : 'Your turn';
+    alert = status.check;
+  } else {
+    text = `${COLOR_NAME[state.turn]} to move${status.check ? ' (check)' : ''}`;
+  }
+
+  el.status.textContent = `You are ${me}. ${text}`;
+  el.status.classList.toggle('alert', alert);
+}
+
+function renderControls() {
+  const over = view.status.over;
+  el.resignBtn.classList.toggle('hidden', over);
+  el.newgameBtn.classList.toggle('hidden', !over);
+}
+
+function renderMoves() {
+  if (view.moves.length === 0) {
+    el.moveList.textContent = 'No moves yet.';
+    return;
+  }
+  el.moveList.textContent = view.moves
+    .map((m, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${m}` : m))
+    .join('  ');
+}
+
+function showAlert(text) {
+  el.status.textContent = text;
+  el.status.classList.add('alert');
+  clearTimeout(showAlert.timer);
+  showAlert.timer = setTimeout(() => render(), 2500);
+}
+
+// ----- input -----
+
+function onSquareClick(sq) {
+  if (!view || view.status.over) return;
+  if (view.state.turn !== myColor()) {
+    showAlert('Please wait – it is not your turn.');
+    return;
+  }
+
+  if (selected !== null) {
+    const options = legalMoves(view.state).filter((m) => m.from === selected && m.to === sq);
+    if (options.length > 0) {
+      if (options[0].promo) showPromotion(options);
+      else send({ type: 'move', from: selected, to: sq });
+      return;
+    }
+  }
+
+  const piece = board()[sq];
+  selected = piece && piece.c === myColor() && selected !== sq ? sq : null;
+  render();
+}
+
+function showPromotion(options) {
+  el.promoChoices.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.className = 'promo-choices';
+  for (const move of options) {
+    const btn = document.createElement('button');
+    btn.textContent = GLYPHS[myColor()][move.promo];
+    btn.title = PIECE_NAMES[move.promo];
+    btn.setAttribute('aria-label', `Promote to ${PIECE_NAMES[move.promo]}`);
+    btn.addEventListener('click', () => {
+      send({ type: 'move', from: move.from, to: move.to, promo: move.promo });
+      el.promo.classList.add('hidden');
+    });
+    wrap.appendChild(btn);
+  }
+  el.promoChoices.appendChild(wrap);
+  el.promo.classList.remove('hidden');
+}
+
+el.createBtn.addEventListener('click', () => send({ type: 'create' }));
+
+el.joinForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  el.lobbyError.textContent = '';
+  const code = el.codeInput.value.trim().toUpperCase();
+  if (!code) {
+    el.lobbyError.textContent = 'Enter the game code.';
+    return;
+  }
+  send({ type: 'join', code });
+});
+
+el.resignBtn.addEventListener('click', () => {
+  if (confirm('Resign this game?')) send({ type: 'resign' });
+});
+el.newgameBtn.addEventListener('click', () => send({ type: 'newgame' }));
+el.leaveBtn.addEventListener('click', () => {
+  clearSession();
+  location.href = '/';
+});
+
+// Opening the shared link pre-fills the code.
+const urlCode = new URLSearchParams(location.search).get('code');
+if (urlCode) el.codeInput.value = urlCode.toUpperCase();
+
+connect();
+  </script>
+</body>
+</html>
