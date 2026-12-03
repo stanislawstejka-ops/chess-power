@@ -18,6 +18,22 @@ export const PIECE_NAMES = {
   k: 'King', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight', p: 'Pawn',
   h: 'Hopper', c: 'Chancellor', e: 'Ranger', a: 'Catapult', g: 'Guard', t: 'Teleporter',
 };
+// How each piece moves, and its ability if it has one (null = movement only).
+export const PIECE_INFO = {
+  k: { move: 'Moves 1 square in any direction. Checkmate ends the game.', ability: null },
+  q: { move: 'Slides any number of squares straight or diagonally.', ability: null },
+  r: { move: 'Slides any number of squares along a row or file.', ability: null },
+  b: { move: 'Slides any number of squares diagonally.', ability: null },
+  n: { move: 'Jumps in an L shape: 2 squares one way and 1 square sideways. Jumps over other pieces.', ability: null },
+  p: { move: 'Moves 1 square forward (2 from its starting row). Captures 1 square diagonally forward. Promotes on the last row.', ability: null },
+  h: { move: 'Steps 1 square diagonally to an empty square. Captures by jumping over exactly one piece diagonally to an enemy 2 squares away.', ability: null },
+  c: { move: 'Moves like a Rook and a Knight combined.', ability: null },
+  e: { move: 'Moves like a Knight, or 1 square up, down, left or right.', ability: null },
+  a: { move: 'Moves 1 or 2 squares up, down, left or right to empty squares. Can also shoot an enemy exactly 2 squares away in a straight line without moving.', ability: null },
+  g: { move: 'Moves 1 square in any direction to an empty square. Cannot capture.', ability: null },
+  t: { move: 'Slides any number of squares diagonally, like a Bishop.', ability: 'Once per game, instead of moving, it can teleport to any empty square.' },
+};
+
 export const COSTS = { p: 0.5, n: 2, b: 2, r: 2, q: 4, k: 0, h: 3, c: 5, e: 4, a: 4, g: 2, t: 4 };
 export const BUDGET = 30;
 export const MAX_PIECES = 16;

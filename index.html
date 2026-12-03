@@ -136,8 +136,6 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: clamp(18px, 5vw, 30px);
-  line-height: 1;
   background: var(--light);
   user-select: none;
   -webkit-user-select: none;
@@ -146,19 +144,18 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
 .cell.mine { cursor: grab; touch-action: none; }
 .cell.sel { background: var(--sel); }
 .cell.drop { outline: 3px solid var(--accent); outline-offset: -3px; }
-.cell .piece-w { color: #fffdf7; text-shadow: 0 0 2px #2a2118; }
-.cell .piece-b { color: #151110; }
+.strip.drop { outline: 3px solid var(--accent); outline-offset: -3px; }
 .ghost {
   position: fixed;
   z-index: 50;
   pointer-events: none;
   transform: translate(-50%, -50%);
-  font-size: 40px;
-  line-height: 1;
+  width: 48px;
+  height: 48px;
   opacity: 0.9;
 }
 
-/* Piece picker strip (scroll sideways) */
+/* Piece picker strip (scroll sideways). Drag cards onto your board, or drag board pieces here to remove them. */
 .strip {
   display: flex;
   gap: 8px;
@@ -183,9 +180,9 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
+  touch-action: none;
 }
-.card .glyph { font-size: 44px; line-height: 1.1; }
-.card .glyph.label { font-size: 26px; font-weight: 800; }
+.card .glyph { width: 44px; height: 44px; }
 .card .name { font-weight: 700; font-size: 0.9rem; text-align: center; }
 .card .pts { font-size: 0.8rem; }
 .card .badge {
@@ -209,8 +206,13 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   color: var(--text);
 }
 
-/* Pieces with no Unicode chess symbol are shown as short labels. */
-.label { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-weight: 800; font-size: 0.5em; }
+/* Piece info panel: shown next to the board */
+.info h3 { display: flex; justify-content: space-between; align-items: baseline; }
+.info p { margin: 6px 0; line-height: 1.4; }
+
+/* Piece icons: one SVG per piece type, same shapes for both sides, coloured by side. */
+.pc { display: block; width: 100%; height: 100%; }
+.piece, .glyph { display: block; }
 
 .board-wrap { position: relative; width: min(94vw, calc(100vh - 230px), 560px); aspect-ratio: 1; }
 .board {
@@ -265,15 +267,8 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
 }
 .sq .coord.file { right: 2px; bottom: 1px; }
 .sq .coord.rank { left: 3px; top: 1px; }
-.piece {
-  font-size: clamp(28px, 8.5vw, 62px);
-  line-height: 1;
-  pointer-events: none;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.35);
-}
-.piece.w { color: #fffdf7; -webkit-text-stroke: 1px #2a2118; }
-.piece.b { color: #151110; }
-.piece.label { font-size: clamp(14px, 4.2vw, 30px); }
+.piece { width: 78%; height: 78%; pointer-events: none; }
+.cell .piece { width: 80%; height: 80%; }
 
 .promo {
   position: absolute;
@@ -286,7 +281,8 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   background: rgba(0, 0, 0, 0.75);
   border-radius: 6px;
 }
-.promo button { font-size: clamp(18px, 6vw, 40px); padding: 6px 12px; }
+.promo button { padding: 6px 12px; }
+.promo .pc-btn { width: 56px; height: 56px; }
 
 .game-layout {
   display: flex;
@@ -341,6 +337,7 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
         <div id="panel-w" class="panel player"></div>
         <div id="panel-b" class="panel player"></div>
       </div>
+      <div id="info-lobby" class="panel info"></div>
       <div id="bot-box" class="panel"></div>
       <div class="controls">
         <button id="ready-btn" class="primary">Ready</button>
@@ -366,6 +363,7 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
           <button id="newgame-btn" class="primary hidden">Back to lobby</button>
           <button id="leave-btn">Leave</button>
         </div>
+        <div id="info-game" class="panel info"></div>
         <div class="panel">
           <h3>Armies</h3>
           <p id="game-army" class="muted small"></p>
@@ -375,22 +373,33 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   </main>
 
   <script type="module">
-import { legalMoves, PIECE_NAMES, COSTS, BUDGET, rowOf, colOf, validateArmy } from '/engine.js';
+import { legalMoves, PIECE_NAMES, PIECE_INFO, COSTS, BUDGET, rowOf, colOf, validateArmy } from '/engine.js';
 
-// Pieces without a Unicode chess symbol use short labels.
-const GLYPHS = {
-  w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙', h: 'Ho', c: 'Ch', e: 'Ra', a: 'Ca', g: 'Gu', t: 'Te' },
-  b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟', h: 'Ho', c: 'Ch', e: 'Ra', a: 'Ca', g: 'Gu', t: 'Te' },
+// One simple shape per piece type. Shapes are built from basic SVG primitives; colour comes from the side.
+const ICON = {
+  k: '<path d="M16 7h8v8h8v8h-8v12h-8V23H8v-8h8z"/>',
+  q: '<path d="M7 14l6 12 7-16 7 16 6-12-2 18H9z"/><circle cx="7" cy="12" r="2"/><circle cx="20" cy="8" r="2"/><circle cx="33" cy="12" r="2"/>',
+  r: '<path d="M10 8h4v4h4V8h4v4h4V8h4v10l-3 2v12H13V20l-3-2z"/>',
+  b: '<path d="M20 4l10 18a11 11 0 1 1-20 0z"/><path d="M20 13v8" fill="none"/>',
+  n: '<path d="M10 34V22l6-14 8 6 6 20z"/>',
+  p: '<circle cx="20" cy="12" r="6"/><path d="M11 34l3-14h12l3 14z"/>',
+  h: '<path d="M20 5l15 15-15 15L5 20z"/><circle cx="20" cy="20" r="3"/>',
+  c: '<polygon points="20,3 24,14 36,14 26,21 30,33 20,26 10,33 14,21 4,14 16,14"/>',
+  e: '<polygon points="20,4 35,15 29,35 11,35 5,15"/>',
+  a: '<rect x="7" y="10" width="26" height="20" rx="3"/><line x1="7" y1="30" x2="33" y2="12" fill="none" stroke-width="4"/>',
+  g: '<path d="M8 6h24v14q0 12-12 16Q8 32 8 20z"/>',
+  t: '<circle cx="20" cy="20" r="15"/><circle cx="20" cy="20" r="6" fill="none"/>',
 };
-const LABELED = new Set(['h', 'c', 'e', 'a', 'g', 't']);
 const PICKABLE = ['p', 'n', 'b', 'r', 'q', 'h', 'c', 'e', 'a', 'g', 't'];
 const SESSION_KEY = 'chess.session';
 const COLOR_NAME = { w: 'White', b: 'Black' };
 
-const glyphHtml = (color, t, extraClass = '') => {
-  const cls = LABELED.has(t) ? `${extraClass} label` : extraClass;
-  return `<span class="${cls.trim()}">${GLYPHS[color][t]}</span>`;
-};
+function pieceSvg(color, t) {
+  const fill = color === 'w' ? '#fffdf7' : '#2a2118';
+  const stroke = color === 'w' ? '#2a2118' : '#fffdf7';
+  return `<svg class="pc" viewBox="0 0 40 40" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round" aria-hidden="true">${ICON[t]}</svg>`;
+}
+const glyphHtml = (color, t, cls = '') => `<span class="${cls}">${pieceSvg(color, t)}</span>`;
 const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 const $ = (id) => document.getElementById(id);
@@ -406,6 +415,7 @@ const el = {
   lobbyCode: $('lobby-code'),
   lobbyStatus: $('lobby-status'),
   panels: { w: $('panel-w'), b: $('panel-b') },
+  infoLobby: $('info-lobby'),
   botBox: $('bot-box'),
   readyBtn: $('ready-btn'),
   startBtn: $('start-btn'),
@@ -419,6 +429,7 @@ const el = {
   newgameBtn: $('newgame-btn'),
   leaveBtn: $('leave-btn'),
   gameArmy: $('game-army'),
+  infoGame: $('info-game'),
   promo: $('promo'),
   promoChoices: $('promo-choices'),
 };
@@ -427,7 +438,8 @@ const el = {
 let view = null;
 let selected = null;        // selected square on the game board
 let layoutSelected = null;  // selected square in the lobby layout editor
-let drag = null;            // { sq, startX, startY, moved, ghost } while dragging a piece in the lobby
+let infoType = null;        // piece type shown in the info panels
+let drag = null;            // pointer drag: { kind: 'cell' | 'card', ... }
 let openLobbies = [];
 let socket = null;
 let reconnectTimer = null;
@@ -542,6 +554,22 @@ function render() {
   else renderGame();
 }
 
+// ----- piece info (next to the board) -----
+
+function renderInfo() {
+  let html;
+  if (!infoType) {
+    html = '<h3>Piece info</h3><p class="muted">Tap or drag a piece to see how it moves.</p>';
+  } else {
+    const info = PIECE_INFO[infoType];
+    html = `<h3><span>${PIECE_NAMES[infoType]}</span><span class="muted small">${fmt(COSTS[infoType])} pts</span></h3>
+      <p><strong>Moves:</strong> ${info.move}</p>
+      ${info.ability ? `<p><strong>Ability:</strong> ${info.ability}</p>` : ''}`;
+  }
+  el.infoLobby.innerHTML = html;
+  el.infoGame.innerHTML = html;
+}
+
 // ----- home: live list of lobbies waiting for player 2 -----
 
 function renderOpenLobbies() {
@@ -569,6 +597,8 @@ function slotSquare(color, i) {
   return i < 8 ? 8 + i : i - 8;
 }
 
+const onPawnRow = (color, sq) => (color === 'w' ? sq >= 48 && sq <= 55 : sq >= 8 && sq <= 15);
+
 function seatTitle(color) {
   const seat = view.seats[color];
   if (seat.bot) return `Bot (${view.botMode}) · ${COLOR_NAME[color]}`;
@@ -591,6 +621,7 @@ function renderLobby() {
 
   for (const color of ['w', 'b']) renderPanel(color);
   renderBotBox();
+  renderInfo();
 
   const me = view.seats[myColor()];
   el.readyBtn.textContent = me.ready ? 'Not ready' : 'Ready';
@@ -618,28 +649,28 @@ function renderPanel(color) {
     const dark = (rowOf(sq) + colOf(sq)) % 2 === 1 ? ' dark' : '';
     const mine = editable ? ' mine' : '';
     const sel = editable && layoutSelected === sq ? ' sel' : '';
-    const glyph = entry ? glyphHtml(color, entry[1], `piece-${color}`) : '';
+    const piece = entry ? glyphHtml(color, entry[1], 'piece') : '';
     const title = entry ? PIECE_NAMES[entry[1]] : '';
-    html += `<div class="cell${dark}${mine}${sel}" data-action="place" data-sq="${sq}" title="${title}">${glyph}</div>`;
+    html += `<div class="cell${dark}${mine}${sel}" data-action="place" data-sq="${sq}" title="${title}">${piece}</div>`;
   }
   html += `</div>`;
 
   if (pickable) html += pickerHtml(color, seat.army);
   if (editable) {
-    html += `<p class="muted small">Drag a piece onto a square on your two rows (or tap a piece, then a square). Pawns stay on the second row.</p>
+    html += `<p class="muted small">Drag a piece onto a square on your two rows. Drag a piece from your board onto the strip to remove it, or drag a card onto the board to add it. Pawns stay on the second row.</p>
       <button data-action="reset-layout">Reset layout</button>`;
   }
   panel.innerHTML = html;
 }
 
-// Scrollable strip of pieces. Tap a card to add one, − to remove one.
+// Scrollable strip of pieces. Drag or tap a card to add one; drag a board piece here to remove it.
 function pickerHtml(color, army) {
   const count = (t) => army.filter((x) => x === t).length;
   const seat = color === 'b' && view.seats.b.bot ? 'b' : myColor();
   let html = `<p class="muted small">Scroll to choose ${view.seats[color].bot ? 'the bot\'s' : 'your'} pieces. Tap a card to add one, − to remove one. The King is always included for free.</p>
-    <div class="strip">`;
+    <div class="strip" data-strip="${seat}">`;
   for (const t of PICKABLE) {
-    html += `<div class="card" data-action="inc" data-t="${t}" data-seat="${seat}">
+    html += `<div class="card" data-action="card" data-t="${t}" data-seat="${seat}">
       ${glyphHtml(color, t, 'glyph')}
       <span class="name">${PIECE_NAMES[t]}</span>
       <span class="pts">points: ${fmt(COSTS[t])}</span>
@@ -667,14 +698,15 @@ function renderBotBox() {
   }
 }
 
-// Lobby clicks (not layout drags, which use pointer events below).
+// Clicks in the lobby (drags and taps on pieces and cards use the pointer handlers below).
 el.lobby.addEventListener('click', (event) => {
   const target = event.target.closest('[data-action]');
   if (!target || !view || view.phase !== 'lobby') return;
   const action = target.dataset.action;
 
-  if (action === 'inc' || action === 'dec') {
-    changeArmy(target.dataset.seat, target.dataset.t, action === 'inc' ? 1 : -1, event);
+  if (action === 'dec') {
+    event.stopPropagation();
+    removeOne(target.dataset.seat, target.dataset.t);
   } else if (action === 'reset-layout') {
     layoutSelected = null;
     send({ type: 'setLayout', layout: null });
@@ -691,8 +723,185 @@ el.lobby.addEventListener('change', (event) => {
   }
 });
 
-function changeArmy(seat, t, delta, event) {
-  event.stopPropagation();
+// Pointer handling for dragging pieces between the board and the strip, and for taps.
+el.lobby.addEventListener('pointerdown', (event) => {
+  if (!view || view.phase !== 'lobby' || event.target.closest('.minus')) return;
+  const me = view.seats[myColor()];
+  const cell = event.target.closest('.cell[data-action="place"]');
+  if (cell && cell.classList.contains('mine') && me.taken && !me.bot) {
+    const sq = Number(cell.dataset.sq);
+    if (!me.layout.some(([s]) => s === sq)) return;
+    drag = { kind: 'cell', sq, startX: event.clientX, startY: event.clientY, moved: false, ghost: null };
+    return;
+  }
+  const card = event.target.closest('.card[data-action="card"]');
+  if (card) {
+    drag = { kind: 'card', t: card.dataset.t, seat: card.dataset.seat, startX: event.clientX, startY: event.clientY, moved: false, ghost: null };
+  }
+});
+
+window.addEventListener('pointermove', (event) => {
+  if (!drag) return;
+  const draggable = drag.kind === 'cell' || drag.seat === myColor();
+  if (!drag.moved && draggable && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 6) {
+    drag.moved = true;
+    const t = drag.kind === 'cell' ? view.seats[myColor()].layout.find(([s]) => s === drag.sq)[1] : drag.t;
+    const ghost = document.createElement('div');
+    ghost.className = 'ghost';
+    ghost.innerHTML = pieceSvg(myColor(), t);
+    document.body.appendChild(ghost);
+    drag.ghost = ghost;
+  }
+  if (!drag.moved) return;
+  drag.ghost.style.left = `${event.clientX}px`;
+  drag.ghost.style.top = `${event.clientY}px`;
+  for (const c of document.querySelectorAll('.cell.drop, .strip.drop')) c.classList.remove('drop');
+  const target = dropTargetAt(event.clientX, event.clientY);
+  if (target && target.kind === 'strip') document.querySelector(`[data-strip="${myColor()}"]`)?.classList.add('drop');
+  if (target && target.kind === 'cell') target.node.classList.add('drop');
+});
+
+window.addEventListener('pointerup', (event) => {
+  if (!drag) return;
+  const current = drag;
+  drag = null;
+  if (current.ghost) current.ghost.remove();
+  for (const c of document.querySelectorAll('.cell.drop, .strip.drop')) c.classList.remove('drop');
+  // Some input jumps straight to the release point, so also count distance at release as a drag.
+  const moved = current.moved || Math.hypot(event.clientX - current.startX, event.clientY - current.startY) > 6;
+
+  if (!moved) {
+    if (current.kind === 'cell') {
+      infoType = view.seats[myColor()].layout.find(([s]) => s === current.sq)[1];
+      onLayoutTap(current.sq);
+    } else {
+      infoType = current.t;
+      if (current.seat === myColor()) addOne(current.t);
+      else changeArmy(current.seat, current.t, 1);
+    }
+    renderLobby();
+    return;
+  }
+
+  const target = dropTargetAt(event.clientX, event.clientY);
+  if (current.kind === 'cell') {
+    infoType = view.seats[myColor()].layout.find(([s]) => s === current.sq)[1];
+    if (target && target.kind === 'strip') removeAt(current.sq);
+    else if (target && target.kind === 'cell') moveInLayout(current.sq, target.sq);
+  } else if (target && target.kind === 'cell') {
+    infoType = current.t;
+    addOne(current.t, target.sq);
+  }
+  renderLobby();
+});
+
+// What is under the pointer: your strip, or one of your empty-or-occupied board squares.
+function dropTargetAt(x, y) {
+  const node = document.elementFromPoint(x, y);
+  if (!node) return null;
+  const strip = node.closest('.strip');
+  if (strip && strip.dataset.strip === myColor()) return { kind: 'strip', node: strip };
+  const cell = node.closest('.cell[data-action="place"].mine');
+  if (cell) return { kind: 'cell', node: cell, sq: Number(cell.dataset.sq) };
+  return null;
+}
+
+function onLayoutTap(sq) {
+  const layout = view.seats[myColor()].layout;
+  if (layoutSelected === null) {
+    if (layout.some(([s]) => s === sq)) layoutSelected = sq;
+  } else if (layoutSelected === sq) {
+    layoutSelected = null;
+  } else {
+    const from = layoutSelected;
+    layoutSelected = null;
+    moveInLayout(from, sq);
+    return;
+  }
+}
+
+// Moves the piece on `from` to `to`; if `to` is occupied, the two swap.
+function moveInLayout(from, to) {
+  const color = myColor();
+  if (from === to) return;
+  const layout = view.seats[color].layout.map(([s, t]) => [s, t]);
+  const fromEntry = layout.find(([s]) => s === from);
+  if (!fromEntry) return;
+  const toEntry = layout.find(([s]) => s === to);
+  if ((fromEntry[1] === 'p' && !onPawnRow(color, to)) || (toEntry && toEntry[1] === 'p' && !onPawnRow(color, from))) {
+    el.lobbyError.textContent = 'Pawns must stay on the second row.';
+    return;
+  }
+  fromEntry[0] = to;
+  if (toEntry) toEntry[0] = from;
+  send({ type: 'setLayout', layout });
+}
+
+// Changes your own army and layout together: the army first, then the layout that matches it.
+function editOwn(army, layout) {
+  const error = validateArmy(army);
+  if (error) {
+    el.lobbyError.textContent = error;
+    return;
+  }
+  layoutSelected = null;
+  send({ type: 'setArmy', army });
+  send({ type: 'setLayout', layout });
+}
+
+// Adds one piece to your army. Without a square it goes to the first free square of your two rows.
+function addOne(t, sq = null) {
+  const me = view.seats[myColor()];
+  const army = [...me.army, t];
+  const layout = me.layout.map(([s, x]) => [s, x]);
+  const taken = new Set(layout.map(([s]) => s));
+  // Back rank first for pieces, pawn row first for pawns.
+  const order = [];
+  for (let i = 0; i < 16; i++) order.push(slotSquare(myColor(), i));
+  if (t !== 'p') order.sort((a, b) => (onPawnRow(myColor(), a) ? 1 : 0) - (onPawnRow(myColor(), b) ? 1 : 0));
+  const target = sq ?? order.find((s) => !taken.has(s) && (t !== 'p' || onPawnRow(myColor(), s)));
+  if (target === undefined) {
+    el.lobbyError.textContent = 'No free square on your two rows.';
+    return;
+  }
+  if (taken.has(target)) {
+    el.lobbyError.textContent = 'That square is taken.';
+    return;
+  }
+  if (t === 'p' && !onPawnRow(myColor(), target)) {
+    el.lobbyError.textContent = 'Pawns must stay on the second row.';
+    return;
+  }
+  layout.push([target, t]);
+  editOwn(army, layout);
+}
+
+// Removes the piece on board square `sq` from your army and layout.
+function removeAt(sq) {
+  const me = view.seats[myColor()];
+  const entry = me.layout.find(([s]) => s === sq);
+  if (!entry) return;
+  if (entry[1] === 'k') {
+    el.lobbyError.textContent = 'The King stays on the board.';
+    return;
+  }
+  const army = [...me.army];
+  army.splice(army.lastIndexOf(entry[1]), 1);
+  editOwn(army, me.layout.filter(([s]) => s !== sq));
+}
+
+// Removes one piece of type t (from the minus button). Bot cards change the bot's army directly.
+function removeOne(seat, t) {
+  if (seat !== myColor()) {
+    changeArmy('b', t, -1);
+    return;
+  }
+  const me = view.seats[myColor()];
+  const entry = [...me.layout].reverse().find(([, x]) => x === t);
+  if (entry) removeAt(entry[0]);
+}
+
+function changeArmy(seat, t, delta) {
   const color = seat === 'b' ? 'b' : myColor();
   const army = [...view.seats[color].army];
   if (delta > 0) {
@@ -709,98 +918,6 @@ function changeArmy(seat, t, delta, event) {
   }
   layoutSelected = null;
   send({ type: 'setArmy', army, seat: color === myColor() ? undefined : 'b' });
-}
-
-// Dragging: press a piece on your own rows, move the pointer, release on the target square.
-// A press without movement is a tap: tap a piece, then a target square.
-el.lobby.addEventListener('pointerdown', (event) => {
-  const cell = event.target.closest('.cell[data-action="place"]');
-  if (!cell || !view || view.phase !== 'lobby') return;
-  const seat = view.seats[myColor()];
-  if (!cell.classList.contains('mine') || !seat.taken || seat.bot) return;
-  const sq = Number(cell.dataset.sq);
-  if (!seat.layout.some(([s]) => s === sq)) return;
-  drag = { sq, startX: event.clientX, startY: event.clientY, moved: false, ghost: null };
-});
-
-window.addEventListener('pointermove', (event) => {
-  if (!drag) return;
-  if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 6) {
-    drag.moved = true;
-    const piece = view.seats[myColor()].layout.find(([s]) => s === drag.sq);
-    const ghost = document.createElement('div');
-    ghost.className = `ghost piece-${myColor()}`;
-    ghost.innerHTML = glyphHtml(myColor(), piece[1]);
-    document.body.appendChild(ghost);
-    drag.ghost = ghost;
-  }
-  if (drag.moved) {
-    drag.ghost.style.left = `${event.clientX}px`;
-    drag.ghost.style.top = `${event.clientY}px`;
-    const over = dropCellAt(event.clientX, event.clientY);
-    for (const c of document.querySelectorAll('.cell.drop')) c.classList.remove('drop');
-    if (over) over.classList.add('drop');
-  }
-});
-
-window.addEventListener('pointerup', (event) => {
-  if (!drag) return;
-  const current = drag;
-  drag = null;
-  if (current.ghost) current.ghost.remove();
-  for (const c of document.querySelectorAll('.cell.drop')) c.classList.remove('drop');
-  if (current.moved) {
-    const target = dropCellAt(event.clientX, event.clientY);
-    if (target) moveInLayout(current.sq, Number(target.dataset.sq));
-  } else {
-    onLayoutTap(current.sq);
-  }
-});
-
-// The own-panel cell under the pointer, if any.
-function dropCellAt(x, y) {
-  const node = document.elementFromPoint(x, y);
-  const cell = node && node.closest('.cell[data-action="place"]');
-  if (!cell || !cell.classList.contains('mine')) return null;
-  return cell;
-}
-
-function onLayoutTap(sq) {
-  const layout = view.seats[myColor()].layout;
-  if (layoutSelected === null) {
-    if (layout.some(([s]) => s === sq)) layoutSelected = sq;
-  } else if (layoutSelected === sq) {
-    layoutSelected = null;
-  } else {
-    const from = layoutSelected;
-    layoutSelected = null;
-    moveInLayout(from, sq);
-    return;
-  }
-  renderLobby();
-}
-
-// Moves the piece on `from` to `to`; if `to` is occupied by your own piece, the two swap.
-function moveInLayout(from, to) {
-  const color = myColor();
-  if (from === to) {
-    layoutSelected = null;
-    renderLobby();
-    return;
-  }
-  const layout = view.seats[color].layout.map(([s, t]) => [s, t]);
-  const fromEntry = layout.find(([s]) => s === from);
-  if (!fromEntry) return;
-  const toEntry = layout.find(([s]) => s === to);
-  const onPawnRow = (sq) => (color === 'w' ? sq >= 48 && sq <= 55 : sq >= 8 && sq <= 15);
-  if ((fromEntry[1] === 'p' && !onPawnRow(to)) || (toEntry && toEntry[1] === 'p' && !onPawnRow(from))) {
-    el.lobbyError.textContent = 'Pawns must stay on the second row.';
-    renderLobby();
-    return;
-  }
-  fromEntry[0] = to;
-  if (toEntry) toEntry[0] = from;
-  send({ type: 'setLayout', layout });
 }
 
 el.readyBtn.addEventListener('click', () => {
@@ -839,13 +956,7 @@ function renderGame() {
     if (sq === kingInCheck) cell.classList.add('check');
     if (targetSquares.has(sq)) cell.classList.add(piece ? 'capture' : 'target');
 
-    if (piece) {
-      const span = document.createElement('span');
-      span.className = `piece ${piece.c}${LABELED.has(piece.t) ? ' label' : ''}`;
-      span.textContent = GLYPHS[piece.c][piece.t];
-      span.title = PIECE_NAMES[piece.t];
-      cell.appendChild(span);
-    }
+    if (piece) cell.innerHTML = glyphHtml(piece.c, piece.t, 'piece');
     if (d % 8 === 0) addCoord(cell, 'rank', String(8 - rowOf(sq)));
     if (Math.floor(d / 8) === 7) addCoord(cell, 'file', 'abcdefgh'[colOf(sq)]);
 
@@ -860,6 +971,7 @@ function renderGame() {
   el.newgameBtn.classList.toggle('hidden', !status.over);
   const armies = ['w', 'b'].map((c) => `${COLOR_NAME[c]} (${view.seats[c].bot ? 'bot' : 'player'}): ${view.seats[c].army.map((t) => PIECE_NAMES[t]).join(', ') || 'none'}`);
   el.gameArmy.textContent = armies.join(' · ');
+  renderInfo();
 }
 
 function gameStatusText(status, state, opponentConnected) {
@@ -884,8 +996,11 @@ function addCoord(cell, kind, text) {
 
 function onSquareClick(sq) {
   if (!view || view.phase !== 'playing' || view.status.over) return;
+  const piece = view.state.board[sq];
+  if (piece) infoType = piece.t;
   if (view.state.turn !== myColor()) {
-    showGameAlert('Please wait – it is not your turn.');
+    if (piece) renderGame();
+    else showGameAlert('Please wait – it is not your turn.');
     return;
   }
   if (selected !== null) {
@@ -897,7 +1012,6 @@ function onSquareClick(sq) {
     }
     if (options.length > 0) return;
   }
-  const piece = view.state.board[sq];
   selected = piece && piece.c === myColor() && selected !== sq ? sq : null;
   renderGame();
 }
@@ -908,7 +1022,8 @@ function showChooser(options) {
   for (const move of options) {
     const btn = document.createElement('button');
     if (move.promo) {
-      btn.innerHTML = glyphHtml(myColor(), move.promo);
+      btn.className = 'pc-btn';
+      btn.innerHTML = pieceSvg(myColor(), move.promo);
       btn.title = PIECE_NAMES[move.promo];
       btn.setAttribute('aria-label', `Promote to ${PIECE_NAMES[move.promo]}`);
     } else {

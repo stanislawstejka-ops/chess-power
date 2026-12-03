@@ -9,7 +9,7 @@ Full chess rules are included: check/checkmate, stalemate, castling, en passant,
 - Player 1 creates a lobby and shares the code or link. Player 2 joins with the code, or Player 1 adds a bot (Easy, Medium or Hard). The bot plays Black.
 - Each player picks an army from a budget of 30 points, with at most 16 pieces (King included). Costs: Pawn 0.5, Knight 2, Bishop 2, Rook 2, Queen 4, Hopper 3, Chancellor 5, Ranger 4, Catapult 4, Guard 2, Teleporter 4. The Queen is required, the King is free, and there are at most 8 pawns. A normal army (8 pawns, 2 knights, 2 bishops, 2 rooks, queen) costs 20.
 - The player who adds the bot also picks the bot's pieces.
-- The army starts in a default layout. Drag a piece onto a square on your own two rows (or tap a piece, then a square). Dropping onto a piece swaps the two. Pawns stay on the second row.
+- The army starts in a default layout. Drag a piece onto a square on your own two rows (dropping it on another piece swaps them). Drag a piece from your board onto the strip to remove it, or drag a card from the strip onto an empty square to add it. Pawns stay on the second row.
 - The Join screen lists lobbies waiting for player 2, updated live. You can also join with a code.
 - When both players press **Ready**, **Start a game** becomes available.
 
