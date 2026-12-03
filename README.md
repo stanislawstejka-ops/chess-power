@@ -7,7 +7,7 @@ Full chess rules are included: check/checkmate, stalemate, castling, en passant,
 ## Battle lobby
 
 - Player 1 creates a lobby and shares the code or link. Player 2 joins with the code, or Player 1 adds a bot (Easy, Medium or Hard). The bot plays Black.
-- Each player picks an army from a budget of 30 points, with at most 16 pieces (King included). Costs: Pawn 0.5, Knight 2, Bishop 2, Rook 2, Queen 4, Hopper 3, Chancellor 5, Ranger 4, Catapult 4, Guard 2, Teleporter 4. The Queen is required, the King is free, and there are at most 8 pawns. A normal army (8 pawns, 2 knights, 2 bishops, 2 rooks, queen) costs 20.
+- Each player picks an army from a budget of 30 points, with at most 16 pieces (King included). Costs: Pawn 0.5, Knight 2, Bishop 2, Rook 2, Queen 4, Hopper 3, Chancellor 5, Ranger 4, Catapult 4, Gojo 2, Teleporter 4. The Queen is required, the King is free, and there are at most 8 pawns. A normal army (8 pawns, 2 knights, 2 bishops, 2 rooks, queen) costs 20.
 - The player who adds the bot also picks the bot's pieces.
 - The army starts in a default layout. Drag a piece onto a square on your own two rows (dropping it on another piece swaps them). Drag a piece from your board onto the strip to remove it, or drag a card from the strip onto an empty square to add it. Pawns stay on the second row.
 - The Join screen lists lobbies waiting for player 2, updated live. You can also join with a code.
@@ -19,7 +19,7 @@ Full chess rules are included: check/checkmate, stalemate, castling, en passant,
 - **Chancellor (Ch):** moves like a Rook and a Knight.
 - **Ranger (Ra):** moves like a Knight, or 1 square orthogonally.
 - **Catapult (Ca):** moves 1–2 squares orthogonally; can shoot an enemy exactly 2 squares away in a straight line without moving.
-- **Guard (Gu):** moves 1 square in any direction to an empty square; cannot capture.
+- **Gojo (Go):** moves 1 square in any direction, capturing enemies. After Gojo makes 2 moves, he can use Hollow Purple: he moves like a Queen along any line and destroys every piece on that line, including his own and the piece on his landing square. Hollow Purple cannot destroy a King and can be used any number of times.
 - **Teleporter (Te):** moves like a Bishop; once per game it can teleport to any empty square instead.
 
 

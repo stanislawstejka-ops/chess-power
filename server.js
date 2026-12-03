@@ -298,7 +298,7 @@ function handleMessage(ws, msg) {
       if (room.phase !== 'playing') return err(ws, 'Game has not started');
       if (roomStatus(room).over) return err(ws, 'Game is over');
       if (room.state.turn !== color) return err(ws, 'Not your turn');
-      const move = findLegalMove(room.state, Number(msg.from), Number(msg.to), msg.promo, Boolean(msg.tele));
+      const move = findLegalMove(room.state, Number(msg.from), Number(msg.to), msg.promo, Boolean(msg.tele), Boolean(msg.hp));
       if (!move) return err(ws, 'Illegal move');
       room.state = applyMove(room.state, move);
       broadcast(room);
