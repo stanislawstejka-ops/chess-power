@@ -104,9 +104,55 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
 .players { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 600px; align-items: center; }
 .player .points { font-weight: 700; margin: 4px 0 8px; }
 .player.ready { outline: 2px solid var(--accent); }
-.pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
-.pick button { padding: 4px 12px; }
-.pick .count { min-width: 2ch; text-align: center; }
+.strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 4px 12px;
+  margin: 8px 0;
+  border-radius: 8px;
+  background: #15110e;
+  -webkit-overflow-scrolling: touch;
+}
+.card {
+  position: relative;
+  flex: 0 0 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: 8px;
+  background: #e8dcc8;
+  color: #1f1a16;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.card .glyph { font-size: 44px; line-height: 1.1; }
+.card .name { font-weight: 700; font-size: 0.9rem; }
+.card .pts { font-size: 0.8rem; }
+.card .badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 1.6em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.8rem;
+  text-align: center;
+}
+.card .minus {
+  padding: 2px 10px;
+  margin-top: 2px;
+  font-size: 1rem;
+  background: #3d332c;
+  color: var(--text);
+}
+
 
 /* A player's two rows: top row = pawn row, bottom row = back rank. */
 .side-grid {
@@ -489,11 +535,9 @@ function renderPanel(color) {
   const panel = el.panels[color];
   panel.classList.toggle('ready', seat.ready);
 
-  const points = `${seat.cost}/${view.budget} points · ${seat.army.length + 1}/${view.maxPieces} pieces`;
+  const points = `${fmt(seat.cost)}/${view.budget} points · ${seat.army.length + 1}/${view.maxPieces} pieces`;
   let html = `<h3>${seatTitle(color)}</h3>
     <p class="points">${seat.taken ? points : 'No player yet'}${seat.ready ? ' · <span class="muted">ready</span>' : ''}</p>`;
-
-  if (own && seat.taken && !seat.bot) html += pickerHtml(seat.army);
 
   html += `<div class="side-grid">`;
   for (let i = 0; i < 16; i++) {
@@ -508,6 +552,7 @@ function renderPanel(color) {
   html += `</div>`;
 
   if (own && seat.taken && !seat.bot) {
+    html += pickerHtml(seat.army);
     html += `<p class="muted small">Tap a piece, then tap a square on your two rows to move it. Pawns stay on the second row.</p>
       <button data-action="reset-layout">Reset layout</button>`;
   }
@@ -517,18 +562,22 @@ function renderPanel(color) {
 
 function pickerHtml(army) {
   const count = (t) => army.filter((x) => x === t).length;
-  let html = `<div class="muted small">Your pieces (King always included, free)</div>`;
+  let html = `<p class="muted small">Scroll to choose your pieces. Tap a card to add one, − to remove one. The King is always included for free.</p>
+    <div class="strip">`;
   for (const t of PICKABLE) {
-    html += `<div class="pick">
-      <span>${GLYPHS[myColor()][t]} ${PIECE_NAMES[t]} (${COSTS[t]} pts)</span>
-      <span class="row">
-        <button data-action="dec" data-t="${t}">−</button>
-        <span class="count">${count(t)}</span>
-        <button data-action="inc" data-t="${t}">+</button>
-      </span>
+    html += `<div class="card" data-action="inc" data-t="${t}">
+      <span class="glyph">${GLYPHS[myColor()][t]}</span>
+      <span class="name">${PIECE_NAMES[t]}</span>
+      <span class="pts">points: ${fmt(COSTS[t])}</span>
+      <span class="badge">${count(t)}</span>
+      <button class="minus" data-action="dec" data-t="${t}" aria-label="Remove ${PIECE_NAMES[t]}">−</button>
     </div>`;
   }
-  return html;
+  return `${html}</div>`;
+}
+
+function fmt(n) {
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
 
 function renderBotBox() {

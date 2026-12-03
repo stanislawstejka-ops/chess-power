@@ -6,11 +6,11 @@
 // Layout: [[square, type], ...] including the King. It says where each piece starts the game.
 
 export const PIECE_NAMES = { k: 'King', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight', p: 'Pawn' };
-export const COSTS = { p: 1, n: 2, b: 2, r: 3, q: 4, k: 0 };
-export const BUDGET = 20;
+export const COSTS = { p: 0.5, n: 2, b: 2, r: 2, q: 4, k: 0 };
+export const BUDGET = 30;
 export const MAX_PIECES = 16;
 export const MAX_PAWNS = 8;
-export const DEFAULT_ARMY = ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p', 'n', 'n', 'b', 'b', 'q'];
+export const DEFAULT_ARMY = ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p', 'n', 'n', 'b', 'b', 'r', 'r', 'q'];
 
 const PROMOTION_TYPES = ['q', 'r', 'b', 'n'];
 const BACK_RANK = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
