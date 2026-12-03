@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#2b2118" />
+  <title>Chess Multiplayer</title>
+  <link rel="stylesheet" href="/public/style.css" />
+</head>
+<body>
+  <header>
+    <h1>♞ Chess</h1>
+    <span id="connection" class="connection">connecting…</span>
+  </header>
+
+  <main>
+    <section id="lobby" class="panel">
+      <h2>Play online</h2>
+      <p class="muted">Create a game on one device, then share the code (or link) with a player on another device.</p>
+      <button id="create-btn" class="primary big">Create new game</button>
+      <div class="divider">or join one</div>
+      <form id="join-form" class="join-form">
+        <input id="code-input" type="text" placeholder="Game code" maxlength="5" autocomplete="off" autocapitalize="characters" />
+        <button type="submit" class="primary">Join</button>
+      </form>
+      <p id="lobby-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="game" class="hidden">
+      <div id="status" class="status"></div>
+
+      <div class="board-wrap">
+        <div id="board" class="board" aria-label="Chess board"></div>
+        <div id="promo" class="promo hidden" role="dialog" aria-label="Choose promotion piece">
+          <p>Promote to:</p>
+          <div id="promo-choices"></div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="resign-btn" class="danger">Resign</button>
+        <button id="newgame-btn" class="primary hidden">New game</button>
+        <button id="leave-btn">Leave</button>
+      </div>
+
+      <div id="share" class="panel share hidden">
+        <p>Waiting for your opponent. Share this code:</p>
+        <p class="code" id="share-code"></p>
+        <p class="muted small">Or open <span id="share-link"></span> on the other device.</p>
+      </div>
+
+      <div class="panel moves">
+        <h3>Moves</h3>
+        <p id="move-list" class="muted">No moves yet.</p>
+      </div>
+
+      <div class="panel legend">
+        <h3>New pieces</h3>
+        <p><span class="badge-demo">S</span> <strong>Scout</strong> – moves like a pawn, and can also step diagonally forward into an empty square.</p>
+        <p><span class="badge-demo">L</span> <strong>Lancer</strong> – moves 1 or 2 squares straight forward from any rank; captures diagonally forward one square.</p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/public/app.js"></script>
+</body>
+</html>
