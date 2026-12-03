@@ -1,4 +1,4 @@
-import { legalMoves, PIECE_NAMES, rowOf, colOf } from '/shared/engine.js';
+import { legalMoves, PIECE_NAMES, rowOf, colOf } from '/engine.js';
 
 const GLYPHS = {
   w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙', s: '♙', l: '♙' },

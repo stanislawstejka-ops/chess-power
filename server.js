@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { initialState, applyMove, findLegalMove, gameStatus, sqName } from './shared/engine.js';
+import { initialState, applyMove, findLegalMove, gameStatus, sqName } from './engine.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -13,6 +13,7 @@ const MIME = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
 };
+const STATIC_FILES = new Set(['/index.html', '/app.js', '/engine.js', '/style.css']);
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const EMPTY_ROOM_TTL_MS = 10 * 60 * 1000;
 
@@ -22,19 +23,12 @@ const rooms = new Map();
 
 const server = http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, 'http://localhost');
-  let filePath;
-  if (pathname === '/') {
-    filePath = path.join(ROOT, 'public', 'index.html');
-  } else if (pathname.startsWith('/public/') || pathname.startsWith('/shared/')) {
-    filePath = path.join(ROOT, pathname);
-  } else {
+  const name = pathname === '/' ? '/index.html' : pathname;
+  if (!STATIC_FILES.has(name)) {
     res.writeHead(404).end('Not found');
     return;
   }
-  if (!filePath.startsWith(ROOT + path.sep)) {
-    res.writeHead(403).end('Forbidden');
-    return;
-  }
+  const filePath = path.join(ROOT, name);
   try {
     const body = await readFile(filePath);
     res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
