@@ -7,9 +7,21 @@ Full chess rules are included: check/checkmate, stalemate, castling, en passant,
 ## Battle lobby
 
 - Player 1 creates a lobby and shares the code or link. Player 2 joins with the code, or Player 1 adds a bot (Easy, Medium or Hard). The bot plays Black.
-- Each player picks an army from a budget of 30 points, with at most 16 pieces (King included). Costs: Pawn 0.5, Knight 2, Bishop 2, Rook 2, Queen 4. The Queen is required, the King is free, and there are at most 8 pawns. A normal army (8 pawns, 2 knights, 2 bishops, 2 rooks, queen) costs 20.
-- The army starts in a default layout. Tap a piece, then tap a square on your own two rows to move it. Pawns stay on the second row.
+- Each player picks an army from a budget of 30 points, with at most 16 pieces (King included). Costs: Pawn 0.5, Knight 2, Bishop 2, Rook 2, Queen 4, Hopper 3, Chancellor 5, Ranger 4, Catapult 4, Guard 2, Teleporter 4. The Queen is required, the King is free, and there are at most 8 pawns. A normal army (8 pawns, 2 knights, 2 bishops, 2 rooks, queen) costs 20.
+- The player who adds the bot also picks the bot's pieces.
+- The army starts in a default layout. Drag a piece onto a square on your own two rows (or tap a piece, then a square). Dropping onto a piece swaps the two. Pawns stay on the second row.
+- The Join screen lists lobbies waiting for player 2, updated live. You can also join with a code.
 - When both players press **Ready**, **Start a game** becomes available.
+
+## New pieces
+
+- **Hopper (Ho):** steps 1 diagonally to an empty square; captures by jumping over exactly one piece diagonally.
+- **Chancellor (Ch):** moves like a Rook and a Knight.
+- **Ranger (Ra):** moves like a Knight, or 1 square orthogonally.
+- **Catapult (Ca):** moves 1–2 squares orthogonally; can shoot an enemy exactly 2 squares away in a straight line without moving.
+- **Guard (Gu):** moves 1 square in any direction to an empty square; cannot capture.
+- **Teleporter (Te):** moves like a Bishop; once per game it can teleport to any empty square instead.
+
 
 ## Run locally
 

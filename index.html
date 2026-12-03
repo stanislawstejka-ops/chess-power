@@ -49,7 +49,7 @@ main {
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
-.error { color: #ff8a80; min-height: 1.2em; text-align: center; }
+.error { color: #ff8a80; min-height: 1.2em; text-align: center; margin: 0; }
 .connection { font-size: 0.8rem; color: var(--muted); }
 .connection.online { color: #8fdc9f; }
 .connection.offline { color: #ff8a80; }
@@ -99,11 +99,66 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   margin: 0;
 }
 .status.alert { color: #ff8a80; }
-.lobby-code { font-size: 1.1rem; text-align: center; }
+.lobby-code { font-size: 1.1rem; text-align: center; margin: 0; }
 .lobby-code strong { font-size: 1.6rem; letter-spacing: 0.25em; color: #ffd98a; }
+
+/* Open lobbies on the home screen */
+.open-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 0; }
+.open-lobby {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #15110e;
+}
+.open-lobby strong { letter-spacing: 0.15em; color: #ffd98a; }
+
 .players { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 600px; align-items: center; }
-.player .points { font-weight: 700; margin: 4px 0 8px; }
+.player .points { font-weight: 700; margin: 6px 0 8px; }
 .player.ready { outline: 2px solid var(--accent); }
+
+/* A player's two rows: top row = pawn row, bottom row = back rank. */
+.side-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  margin: 8px 0;
+  border: 3px solid #3a2c20;
+  border-radius: 4px;
+  padding: 2px;
+  background: #3a2c20;
+}
+.cell {
+  position: relative;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(18px, 5vw, 30px);
+  line-height: 1;
+  background: var(--light);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cell.dark { background: var(--dark); }
+.cell.mine { cursor: grab; touch-action: none; }
+.cell.sel { background: var(--sel); }
+.cell.drop { outline: 3px solid var(--accent); outline-offset: -3px; }
+.cell .piece-w { color: #fffdf7; text-shadow: 0 0 2px #2a2118; }
+.cell .piece-b { color: #151110; }
+.ghost {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  font-size: 40px;
+  line-height: 1;
+  opacity: 0.9;
+}
+
+/* Piece picker strip (scroll sideways) */
 .strip {
   display: flex;
   gap: 8px;
@@ -130,7 +185,8 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   -webkit-user-select: none;
 }
 .card .glyph { font-size: 44px; line-height: 1.1; }
-.card .name { font-weight: 700; font-size: 0.9rem; }
+.card .glyph.label { font-size: 26px; font-weight: 800; }
+.card .name { font-weight: 700; font-size: 0.9rem; text-align: center; }
 .card .pts { font-size: 0.8rem; }
 .card .badge {
   position: absolute;
@@ -153,35 +209,8 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   color: var(--text);
 }
 
-
-/* A player's two rows: top row = pawn row, bottom row = back rank. */
-.side-grid {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 2px;
-  margin: 8px 0;
-  border: 3px solid #3a2c20;
-  border-radius: 4px;
-  padding: 2px;
-  background: #3a2c20;
-}
-.cell {
-  position: relative;
-  aspect-ratio: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: clamp(18px, 5vw, 30px);
-  line-height: 1;
-  background: var(--light);
-  user-select: none;
-  -webkit-user-select: none;
-}
-.cell.dark { background: var(--dark); }
-.cell.mine { cursor: pointer; }
-.cell.sel { background: var(--sel); }
-.cell .piece-w { color: #fffdf7; text-shadow: 0 0 2px #2a2118; }
-.cell .piece-b { color: #151110; }
+/* Pieces with no Unicode chess symbol are shown as short labels. */
+.label { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-weight: 800; font-size: 0.5em; }
 
 .board-wrap { position: relative; width: min(94vw, calc(100vh - 230px), 560px); aspect-ratio: 1; }
 .board {
@@ -244,6 +273,8 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
 }
 .piece.w { color: #fffdf7; -webkit-text-stroke: 1px #2a2118; }
 .piece.b { color: #151110; }
+.piece.label { font-size: clamp(14px, 4.2vw, 30px); }
+
 .promo {
   position: absolute;
   inset: 0;
@@ -255,7 +286,7 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   background: rgba(0, 0, 0, 0.75);
   border-radius: 6px;
 }
-.promo button { font-size: clamp(28px, 8vw, 48px); padding: 6px 12px; }
+.promo button { font-size: clamp(18px, 6vw, 40px); padding: 6px 12px; }
 
 .game-layout {
   display: flex;
@@ -291,7 +322,7 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   <main>
     <section id="home" class="panel">
       <h2>Play online</h2>
-      <p class="muted">Create a battle lobby, then share the code (or link) with a second player or add a bot.</p>
+      <p class="muted">Create a battle lobby, or join one. Share the code or link with a second player, or add a bot.</p>
       <button id="create-btn" class="primary big">Create new lobby</button>
       <div class="divider">or join one</div>
       <form id="join-form" class="join-form">
@@ -299,6 +330,8 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
         <button type="submit" class="primary">Join</button>
       </form>
       <p id="home-error" class="error" role="alert"></p>
+      <h3 style="margin-top:16px">Lobbies waiting for player 2</h3>
+      <div id="open-list" class="open-list"></div>
     </section>
 
     <section id="lobby" class="hidden">
@@ -323,8 +356,8 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
         <div id="status" class="status"></div>
         <div class="board-wrap">
           <div id="board" class="board" aria-label="Chess board"></div>
-          <div id="promo" class="promo hidden" role="dialog" aria-label="Choose promotion piece">
-            <p>Promote to:</p>
+          <div id="promo" class="promo hidden" role="dialog" aria-label="Choose a move">
+            <p>Choose:</p>
             <div id="promo-choices" class="row"></div>
           </div>
         </div>
@@ -334,7 +367,7 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
           <button id="leave-btn">Leave</button>
         </div>
         <div class="panel">
-          <h3>Pieces</h3>
+          <h3>Armies</h3>
           <p id="game-army" class="muted small"></p>
         </div>
       </div>
@@ -342,15 +375,23 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   </main>
 
   <script type="module">
-import { legalMoves, PIECE_NAMES, COSTS, rowOf, colOf, validateArmy } from '/engine.js';
+import { legalMoves, PIECE_NAMES, COSTS, BUDGET, rowOf, colOf, validateArmy } from '/engine.js';
 
+// Pieces without a Unicode chess symbol use short labels.
 const GLYPHS = {
-  w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
-  b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' },
+  w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙', h: 'Ho', c: 'Ch', e: 'Ra', a: 'Ca', g: 'Gu', t: 'Te' },
+  b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟', h: 'Ho', c: 'Ch', e: 'Ra', a: 'Ca', g: 'Gu', t: 'Te' },
 };
-const PICKABLE = ['p', 'n', 'b', 'r', 'q'];
+const LABELED = new Set(['h', 'c', 'e', 'a', 'g', 't']);
+const PICKABLE = ['p', 'n', 'b', 'r', 'q', 'h', 'c', 'e', 'a', 'g', 't'];
 const SESSION_KEY = 'chess.session';
 const COLOR_NAME = { w: 'White', b: 'Black' };
+
+const glyphHtml = (color, t, extraClass = '') => {
+  const cls = LABELED.has(t) ? `${extraClass} label` : extraClass;
+  return `<span class="${cls.trim()}">${GLYPHS[color][t]}</span>`;
+};
+const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -360,6 +401,7 @@ const el = {
   createBtn: $('create-btn'),
   joinForm: $('join-form'),
   codeInput: $('code-input'),
+  openList: $('open-list'),
   lobby: $('lobby'),
   lobbyCode: $('lobby-code'),
   lobbyStatus: $('lobby-status'),
@@ -383,8 +425,10 @@ const el = {
 
 // Latest state from the server. Always replaced by the server's authoritative view.
 let view = null;
-let selected = null;      // selected square on the game board
-let layoutSelected = null; // selected square in the lobby layout editor
+let selected = null;        // selected square on the game board
+let layoutSelected = null;  // selected square in the lobby layout editor
+let drag = null;            // { sq, startX, startY, moved, ghost } while dragging a piece in the lobby
+let openLobbies = [];
 let socket = null;
 let reconnectTimer = null;
 
@@ -431,6 +475,10 @@ function handleServerMessage(msg) {
       saveSession({ code: msg.code, color: msg.color, token: msg.token });
       if (msg.phase !== 'lobby') selected = null;
       render();
+      break;
+    case 'lobbies':
+      openLobbies = msg.lobbies;
+      renderOpenLobbies();
       break;
     case 'presence':
       if (view) {
@@ -486,10 +534,32 @@ function render() {
   el.home.classList.toggle('hidden', Boolean(view));
   el.lobby.classList.toggle('hidden', !view || view.phase !== 'lobby');
   el.game.classList.toggle('hidden', !view || view.phase !== 'playing');
-  if (!view) return;
+  if (!view) {
+    renderOpenLobbies();
+    return;
+  }
   if (view.phase === 'lobby') renderLobby();
   else renderGame();
 }
+
+// ----- home: live list of lobbies waiting for player 2 -----
+
+function renderOpenLobbies() {
+  if (openLobbies.length === 0) {
+    el.openList.innerHTML = '<p class="muted small">No lobbies waiting right now. Create one, or enter a code.</p>';
+    return;
+  }
+  el.openList.innerHTML = openLobbies.map((l) => `
+    <div class="open-lobby">
+      <span><strong>${l.code}</strong> · host ${fmt(l.hostCost)}/${BUDGET} pts${l.hostReady ? ' · ready' : ''}</span>
+      <button class="primary" data-action="quick-join" data-code="${l.code}">Join</button>
+    </div>`).join('');
+}
+
+el.openList.addEventListener('click', (event) => {
+  const target = event.target.closest('[data-action="quick-join"]');
+  if (target) send({ type: 'join', code: target.dataset.code });
+});
 
 // ----- lobby -----
 
@@ -516,7 +586,7 @@ function renderLobby() {
     ? 'Waiting for player 2. Share the code, or add a bot.'
     : bothReady
       ? 'Both ready. Press Start a game.'
-      : 'Choose your pieces and press Ready.';
+      : 'Choose your pieces, place them, and press Ready.';
   el.lobbyStatus.classList.remove('alert');
 
   for (const color of ['w', 'b']) renderPanel(color);
@@ -532,10 +602,12 @@ function renderLobby() {
 function renderPanel(color) {
   const seat = view.seats[color];
   const own = color === myColor();
+  const editable = own && seat.taken && !seat.bot;
+  const pickable = seat.taken && (editable || (seat.bot && view.botOwner === myColor()));
   const panel = el.panels[color];
   panel.classList.toggle('ready', seat.ready);
 
-  const points = `${fmt(seat.cost)}/${view.budget} points · ${seat.army.length + 1}/${view.maxPieces} pieces`;
+  const points = `${fmt(seat.cost)}/${BUDGET} points · ${seat.army.length + 1}/${view.maxPieces} pieces`;
   let html = `<h3>${seatTitle(color)}</h3>
     <p class="points">${seat.taken ? points : 'No player yet'}${seat.ready ? ' · <span class="muted">ready</span>' : ''}</p>`;
 
@@ -544,47 +616,46 @@ function renderPanel(color) {
     const sq = slotSquare(color, i);
     const entry = seat.layout.find(([s]) => s === sq);
     const dark = (rowOf(sq) + colOf(sq)) % 2 === 1 ? ' dark' : '';
-    const mine = own && !seat.bot ? ' mine' : '';
-    const sel = own && layoutSelected === sq ? ' sel' : '';
-    const glyph = entry ? `<span class="piece-${color}">${GLYPHS[color][entry[1]]}</span>` : '';
-    html += `<div class="cell${dark}${mine}${sel}" data-action="place" data-sq="${sq}" title="${entry ? PIECE_NAMES[entry[1]] : ''}">${glyph}</div>`;
+    const mine = editable ? ' mine' : '';
+    const sel = editable && layoutSelected === sq ? ' sel' : '';
+    const glyph = entry ? glyphHtml(color, entry[1], `piece-${color}`) : '';
+    const title = entry ? PIECE_NAMES[entry[1]] : '';
+    html += `<div class="cell${dark}${mine}${sel}" data-action="place" data-sq="${sq}" title="${title}">${glyph}</div>`;
   }
   html += `</div>`;
 
-  if (own && seat.taken && !seat.bot) {
-    html += pickerHtml(seat.army);
-    html += `<p class="muted small">Tap a piece, then tap a square on your two rows to move it. Pawns stay on the second row.</p>
+  if (pickable) html += pickerHtml(color, seat.army);
+  if (editable) {
+    html += `<p class="muted small">Drag a piece onto a square on your two rows (or tap a piece, then a square). Pawns stay on the second row.</p>
       <button data-action="reset-layout">Reset layout</button>`;
   }
-
   panel.innerHTML = html;
 }
 
-function pickerHtml(army) {
+// Scrollable strip of pieces. Tap a card to add one, − to remove one.
+function pickerHtml(color, army) {
   const count = (t) => army.filter((x) => x === t).length;
-  let html = `<p class="muted small">Scroll to choose your pieces. Tap a card to add one, − to remove one. The King is always included for free.</p>
+  const seat = color === 'b' && view.seats.b.bot ? 'b' : myColor();
+  let html = `<p class="muted small">Scroll to choose ${view.seats[color].bot ? 'the bot\'s' : 'your'} pieces. Tap a card to add one, − to remove one. The King is always included for free.</p>
     <div class="strip">`;
   for (const t of PICKABLE) {
-    html += `<div class="card" data-action="inc" data-t="${t}">
-      <span class="glyph">${GLYPHS[myColor()][t]}</span>
+    html += `<div class="card" data-action="inc" data-t="${t}" data-seat="${seat}">
+      ${glyphHtml(color, t, 'glyph')}
       <span class="name">${PIECE_NAMES[t]}</span>
       <span class="pts">points: ${fmt(COSTS[t])}</span>
       <span class="badge">${count(t)}</span>
-      <button class="minus" data-action="dec" data-t="${t}" aria-label="Remove ${PIECE_NAMES[t]}">−</button>
+      <button class="minus" data-action="dec" data-t="${t}" data-seat="${seat}" aria-label="Remove ${PIECE_NAMES[t]}">−</button>
     </div>`;
   }
   return `${html}</div>`;
-}
-
-function fmt(n) {
-  return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
 
 function renderBotBox() {
   const { b } = view.seats;
   const modes = ['easy', 'medium', 'hard'].map((m) => `<option value="${m}" ${view.botMode === m ? 'selected' : ''}>${m}</option>`).join('');
   if (b.bot) {
-    el.botBox.innerHTML = `<div class="row"><span>Bot plays Black.</span>
+    const owner = view.botOwner === myColor() ? ' You picked its pieces above.' : ' Chosen by the other player.';
+    el.botBox.innerHTML = `<div class="row"><span>Bot plays Black.${owner}</span>
       <select data-action="bot-mode">${modes}</select>
       <button data-action="remove-bot">Remove bot</button></div>`;
   } else if (!b.taken) {
@@ -596,19 +667,14 @@ function renderBotBox() {
   }
 }
 
-// Lobby clicks are handled by one listener so re-rendering the panels is safe.
+// Lobby clicks (not layout drags, which use pointer events below).
 el.lobby.addEventListener('click', (event) => {
   const target = event.target.closest('[data-action]');
   if (!target || !view || view.phase !== 'lobby') return;
   const action = target.dataset.action;
-  const me = view.seats[myColor()];
 
-  if (action === 'place') {
-    const ownPanel = target.closest('.player').id === `panel-${myColor()}`;
-    if (!ownPanel || !me.taken || me.bot) return;
-    onLayoutTap(Number(target.dataset.sq));
-  } else if (action === 'inc' || action === 'dec') {
-    changeArmy(target.dataset.t, action === 'inc' ? 1 : -1);
+  if (action === 'inc' || action === 'dec') {
+    changeArmy(target.dataset.seat, target.dataset.t, action === 'inc' ? 1 : -1, event);
   } else if (action === 'reset-layout') {
     layoutSelected = null;
     send({ type: 'setLayout', layout: null });
@@ -625,8 +691,10 @@ el.lobby.addEventListener('change', (event) => {
   }
 });
 
-function changeArmy(t, delta) {
-  const army = [...view.seats[myColor()].army];
+function changeArmy(seat, t, delta, event) {
+  event.stopPropagation();
+  const color = seat === 'b' ? 'b' : myColor();
+  const army = [...view.seats[color].army];
   if (delta > 0) {
     army.push(t);
   } else {
@@ -640,44 +708,98 @@ function changeArmy(t, delta) {
     return;
   }
   layoutSelected = null;
-  send({ type: 'setArmy', army });
+  send({ type: 'setArmy', army, seat: color === myColor() ? undefined : 'b' });
 }
 
-// Tap a piece, then tap the target square. Tapping an own piece swaps the two squares.
-function onLayoutTap(sq) {
+// Dragging: press a piece on your own rows, move the pointer, release on the target square.
+// A press without movement is a tap: tap a piece, then a target square.
+el.lobby.addEventListener('pointerdown', (event) => {
+  const cell = event.target.closest('.cell[data-action="place"]');
+  if (!cell || !view || view.phase !== 'lobby') return;
   const seat = view.seats[myColor()];
-  const layout = seat.layout.map(([s, t]) => [s, t]);
-  const at = (s) => layout.find(([x]) => x === s);
+  if (!cell.classList.contains('mine') || !seat.taken || seat.bot) return;
+  const sq = Number(cell.dataset.sq);
+  if (!seat.layout.some(([s]) => s === sq)) return;
+  drag = { sq, startX: event.clientX, startY: event.clientY, moved: false, ghost: null };
+});
 
+window.addEventListener('pointermove', (event) => {
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 6) {
+    drag.moved = true;
+    const piece = view.seats[myColor()].layout.find(([s]) => s === drag.sq);
+    const ghost = document.createElement('div');
+    ghost.className = `ghost piece-${myColor()}`;
+    ghost.innerHTML = glyphHtml(myColor(), piece[1]);
+    document.body.appendChild(ghost);
+    drag.ghost = ghost;
+  }
+  if (drag.moved) {
+    drag.ghost.style.left = `${event.clientX}px`;
+    drag.ghost.style.top = `${event.clientY}px`;
+    const over = dropCellAt(event.clientX, event.clientY);
+    for (const c of document.querySelectorAll('.cell.drop')) c.classList.remove('drop');
+    if (over) over.classList.add('drop');
+  }
+});
+
+window.addEventListener('pointerup', (event) => {
+  if (!drag) return;
+  const current = drag;
+  drag = null;
+  if (current.ghost) current.ghost.remove();
+  for (const c of document.querySelectorAll('.cell.drop')) c.classList.remove('drop');
+  if (current.moved) {
+    const target = dropCellAt(event.clientX, event.clientY);
+    if (target) moveInLayout(current.sq, Number(target.dataset.sq));
+  } else {
+    onLayoutTap(current.sq);
+  }
+});
+
+// The own-panel cell under the pointer, if any.
+function dropCellAt(x, y) {
+  const node = document.elementFromPoint(x, y);
+  const cell = node && node.closest('.cell[data-action="place"]');
+  if (!cell || !cell.classList.contains('mine')) return null;
+  return cell;
+}
+
+function onLayoutTap(sq) {
+  const layout = view.seats[myColor()].layout;
   if (layoutSelected === null) {
-    if (at(sq)) layoutSelected = sq;
-    renderLobby();
-    return;
-  }
-  if (layoutSelected === sq) {
+    if (layout.some(([s]) => s === sq)) layoutSelected = sq;
+  } else if (layoutSelected === sq) {
     layoutSelected = null;
-    renderLobby();
+  } else {
+    const from = layoutSelected;
+    layoutSelected = null;
+    moveInLayout(from, sq);
     return;
   }
+  renderLobby();
+}
 
-  const from = at(layoutSelected);
-  const to = at(sq);
-  if (from[1] === 'p' && !(myColor() === 'w' ? sq >= 48 && sq <= 55 : sq >= 8 && sq <= 15)) {
-    el.lobbyError.textContent = 'Pawns must stay on the second row.';
+// Moves the piece on `from` to `to`; if `to` is occupied by your own piece, the two swap.
+function moveInLayout(from, to) {
+  const color = myColor();
+  if (from === to) {
     layoutSelected = null;
     renderLobby();
     return;
   }
-  if (to && to[1] === 'p' && !(myColor() === 'w' ? layoutSelected >= 48 && layoutSelected <= 55 : layoutSelected >= 8 && layoutSelected <= 15)) {
+  const layout = view.seats[color].layout.map(([s, t]) => [s, t]);
+  const fromEntry = layout.find(([s]) => s === from);
+  if (!fromEntry) return;
+  const toEntry = layout.find(([s]) => s === to);
+  const onPawnRow = (sq) => (color === 'w' ? sq >= 48 && sq <= 55 : sq >= 8 && sq <= 15);
+  if ((fromEntry[1] === 'p' && !onPawnRow(to)) || (toEntry && toEntry[1] === 'p' && !onPawnRow(from))) {
     el.lobbyError.textContent = 'Pawns must stay on the second row.';
-    layoutSelected = null;
     renderLobby();
     return;
   }
-
-  from[0] = sq;
-  if (to) to[0] = layoutSelected;
-  layoutSelected = null;
+  fromEntry[0] = to;
+  if (toEntry) toEntry[0] = from;
   send({ type: 'setLayout', layout });
 }
 
@@ -719,7 +841,7 @@ function renderGame() {
 
     if (piece) {
       const span = document.createElement('span');
-      span.className = `piece ${piece.c}`;
+      span.className = `piece ${piece.c}${LABELED.has(piece.t) ? ' label' : ''}`;
       span.textContent = GLYPHS[piece.c][piece.t];
       span.title = PIECE_NAMES[piece.t];
       cell.appendChild(span);
@@ -736,8 +858,8 @@ function renderGame() {
 
   el.resignBtn.classList.toggle('hidden', status.over);
   el.newgameBtn.classList.toggle('hidden', !status.over);
-  const armies = ['w', 'b'].map((c) => `${COLOR_NAME[c]}: ${view.seats[c].bot ? 'bot' : 'player'} · ${view.seats[c].army.map((t) => PIECE_NAMES[t]).join(', ') || 'none'}`);
-  el.gameArmy.textContent = armies.join(' | ');
+  const armies = ['w', 'b'].map((c) => `${COLOR_NAME[c]} (${view.seats[c].bot ? 'bot' : 'player'}): ${view.seats[c].army.map((t) => PIECE_NAMES[t]).join(', ') || 'none'}`);
+  el.gameArmy.textContent = armies.join(' · ');
 }
 
 function gameStatusText(status, state, opponentConnected) {
@@ -768,26 +890,32 @@ function onSquareClick(sq) {
   }
   if (selected !== null) {
     const options = legalMoves(view.state).filter((m) => m.from === selected && m.to === sq);
-    if (options.length > 0) {
-      if (options[0].promo) showPromotion(options);
-      else send({ type: 'move', from: selected, to: sq });
-      return;
+    if (options.length === 1 && !options[0].promo) {
+      send({ type: 'move', from: selected, to: sq, tele: Boolean(options[0].tele) });
+    } else if (options.length > 0) {
+      showChooser(options);
     }
+    if (options.length > 0) return;
   }
   const piece = view.state.board[sq];
   selected = piece && piece.c === myColor() && selected !== sq ? sq : null;
   renderGame();
 }
 
-function showPromotion(options) {
+// Pawn promotion and Teleporter moves ask which move to play.
+function showChooser(options) {
   el.promoChoices.innerHTML = '';
   for (const move of options) {
     const btn = document.createElement('button');
-    btn.textContent = GLYPHS[myColor()][move.promo];
-    btn.title = PIECE_NAMES[move.promo];
-    btn.setAttribute('aria-label', `Promote to ${PIECE_NAMES[move.promo]}`);
+    if (move.promo) {
+      btn.innerHTML = glyphHtml(myColor(), move.promo);
+      btn.title = PIECE_NAMES[move.promo];
+      btn.setAttribute('aria-label', `Promote to ${PIECE_NAMES[move.promo]}`);
+    } else {
+      btn.textContent = move.tele ? 'Teleport' : 'Move';
+    }
     btn.addEventListener('click', () => {
-      send({ type: 'move', from: move.from, to: move.to, promo: move.promo });
+      send({ type: 'move', from: move.from, to: move.to, promo: move.promo, tele: Boolean(move.tele) });
       el.promo.classList.add('hidden');
     });
     el.promoChoices.appendChild(btn);

@@ -101,6 +101,7 @@ function viewFor(room, color) {
     budget: BUDGET,
     maxPieces: MAX_PIECES,
     botMode: room.botMode,
+    botOwner: room.botOwner,
     seats: { w: seatView(room, 'w'), b: seatView(room, 'b') },
     state: room.state,
     status: roomStatus(room),
@@ -109,6 +110,24 @@ function viewFor(room, color) {
 
 function broadcast(room) {
   for (const color of ['w', 'b']) send(room.seats[color].ws, viewFor(room, color));
+  broadcastLobbies();
+}
+
+// Lobbies that are waiting for player 2. Sent live to everyone who is not in a game.
+function openLobbies() {
+  const list = [];
+  for (const room of rooms.values()) {
+    if (room.phase !== 'lobby' || room.seats.b.taken) continue;
+    list.push({ code: room.code, hostCost: armyCost(room.seats.w.army), hostReady: room.seats.w.ready });
+  }
+  return list;
+}
+
+function broadcastLobbies() {
+  const message = { type: 'lobbies', lobbies: openLobbies() };
+  for (const client of wss.clients) {
+    if (!client.roomCode) send(client, message);
+  }
 }
 
 function setPresence(room, color, connected) {
@@ -131,6 +150,7 @@ function scheduleCleanup(room) {
   room.cleanupTimer = setTimeout(() => {
     clearTimeout(room.botTimer);
     rooms.delete(room.code);
+    broadcastLobbies();
   }, EMPTY_ROOM_TTL_MS);
 }
 
@@ -171,6 +191,7 @@ function handleMessage(ws, msg) {
       state: null,
       over: null,
       botMode: 'medium',
+      botOwner: null,
       botTimer: null,
       cleanupTimer: null,
     };
@@ -211,6 +232,7 @@ function handleMessage(ws, msg) {
       if (room.phase !== 'lobby') return err(ws, 'Game already started');
       if (room.seats.b.taken) return err(ws, 'Player 2 seat is taken');
       room.seats.b = botSeat();
+      room.botOwner = color;
       room.botMode = BOT_MODES.includes(msg.mode) ? msg.mode : room.botMode;
       return broadcast(room);
     }
@@ -219,6 +241,7 @@ function handleMessage(ws, msg) {
       if (room.phase !== 'lobby') return err(ws, 'Game already started');
       if (!room.seats.b.bot) return err(ws, 'No bot in this lobby');
       room.seats.b = emptySeat();
+      room.botOwner = null;
       return broadcast(room);
     }
 
@@ -231,11 +254,17 @@ function handleMessage(ws, msg) {
 
     case 'setArmy': {
       if (room.phase !== 'lobby') return err(ws, 'Game already started');
+      // Players pick their own army; the player who added the bot also picks the bot's army.
+      const targetColor = msg.seat === 'b' ? 'b' : color;
+      if (targetColor !== color && !(room.seats.b.bot && room.botOwner === color)) {
+        return err(ws, 'Only the player who added the bot can choose its pieces');
+      }
+      const target = room.seats[targetColor];
       const error = validateArmy(msg.army);
       if (error) return err(ws, error);
-      seat.army = msg.army;
-      seat.layout = null; // the layout belongs to the old army, so go back to the default layout
-      seat.ready = false;
+      target.army = msg.army;
+      target.layout = null; // the layout belongs to the old army, so go back to the default layout
+      if (!target.bot) target.ready = false;
       return broadcast(room);
     }
 
@@ -269,7 +298,7 @@ function handleMessage(ws, msg) {
       if (room.phase !== 'playing') return err(ws, 'Game has not started');
       if (roomStatus(room).over) return err(ws, 'Game is over');
       if (room.state.turn !== color) return err(ws, 'Not your turn');
-      const move = findLegalMove(room.state, Number(msg.from), Number(msg.to), msg.promo);
+      const move = findLegalMove(room.state, Number(msg.from), Number(msg.to), msg.promo, Boolean(msg.tele));
       if (!move) return err(ws, 'Illegal move');
       room.state = applyMove(room.state, move);
       broadcast(room);
@@ -291,7 +320,7 @@ function handleMessage(ws, msg) {
       room.over = null;
       for (const c of ['w', 'b']) {
         const s = room.seats[c];
-        if (s.bot) room.seats[c] = botSeat();
+        if (s.bot) s.layout = null; // the bot keeps the army its owner picked
         else s.ready = false;
       }
       return broadcast(room);
@@ -303,6 +332,7 @@ function handleMessage(ws, msg) {
 }
 
 wss.on('connection', (ws) => {
+  send(ws, { type: 'lobbies', lobbies: openLobbies() });
   ws.on('message', (raw) => {
     let msg;
     try {

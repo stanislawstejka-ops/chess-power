@@ -4,9 +4,21 @@
 // Piece: { t: type, c: 'w' | 'b' }, or null for an empty square.
 // Army: the non-King pieces a player picked in the lobby. The King is always present and costs 0.
 // Layout: [[square, type], ...] including the King. It says where each piece starts the game.
+//
+// New pieces:
+//   h Hopper     – steps 1 diagonally to an empty square; captures by jumping over exactly one piece diagonally.
+//   c Chancellor – moves like a Rook and a Knight.
+//   e Ranger     – moves like a Knight, or 1 square orthogonally.
+//   a Catapult   – moves 1–2 squares orthogonally (empty squares); can also shoot an enemy exactly 2 squares
+//                  away in a straight line without moving.
+//   g Guard      – moves 1 square in any direction to an empty square; cannot capture.
+//   t Teleporter – moves like a Bishop; once per game it can teleport to any empty square instead.
 
-export const PIECE_NAMES = { k: 'King', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight', p: 'Pawn' };
-export const COSTS = { p: 0.5, n: 2, b: 2, r: 2, q: 4, k: 0 };
+export const PIECE_NAMES = {
+  k: 'King', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight', p: 'Pawn',
+  h: 'Hopper', c: 'Chancellor', e: 'Ranger', a: 'Catapult', g: 'Guard', t: 'Teleporter',
+};
+export const COSTS = { p: 0.5, n: 2, b: 2, r: 2, q: 4, k: 0, h: 3, c: 5, e: 4, a: 4, g: 2, t: 4 };
 export const BUDGET = 30;
 export const MAX_PIECES = 16;
 export const MAX_PAWNS = 8;
@@ -98,56 +110,93 @@ export function initialState(layouts) {
     castling[c].k = own(home + 3, 'r');
     castling[c].q = own(home - 4, 'r');
   }
-  return { board, turn: 'w', castling, ep: null, halfmove: 0, fullmove: 1, last: null };
+  return {
+    board,
+    turn: 'w',
+    castling,
+    ep: null,
+    halfmove: 0,
+    fullmove: 1,
+    last: null,
+    teleported: { w: false, b: false }, // each side may teleport once per game
+  };
+}
+
+// Does the piece p standing on `from` attack square `to`? (Used for check and castling safety.)
+function attacks(board, from, p, to) {
+  const r = rowOf(from);
+  const f = colOf(from);
+  const dr = rowOf(to) - r;
+  const df = colOf(to) - f;
+  const adjacent = Math.max(Math.abs(dr), Math.abs(df)) === 1;
+  const knight = (Math.abs(dr) === 2 && Math.abs(df) === 1) || (Math.abs(dr) === 1 && Math.abs(df) === 2);
+  switch (p.t) {
+    case 'p': return dr === (p.c === 'w' ? -1 : 1) && Math.abs(df) === 1;
+    case 'n': return knight;
+    case 'k': return adjacent;
+    case 'g': return false;
+    case 'e': return knight || (adjacent && (dr === 0 || df === 0));
+    case 'c': return knight || rayReaches(board, from, ROOK_D, to);
+    case 'b': case 't': return rayReaches(board, from, BISHOP_D, to);
+    case 'r': return rayReaches(board, from, ROOK_D, to);
+    case 'q': return rayReaches(board, from, [...BISHOP_D, ...ROOK_D], to);
+    case 'h': return Math.abs(dr) === 2 && Math.abs(df) === 2 && Boolean(board[(r + dr / 2) * 8 + f + df / 2]);
+    case 'a': return (dr === 0 && Math.abs(df) === 2) || (df === 0 && Math.abs(dr) === 2);
+    default: return false;
+  }
+}
+
+// True when a slider starting at `from` reaches `to` along one of the directions.
+function rayReaches(board, from, dirs, to) {
+  const r = rowOf(from);
+  const f = colOf(from);
+  for (const [dr, df] of dirs) {
+    let nr = r + dr;
+    let nf = f + df;
+    while (inside(nr, nf)) {
+      const idx = nr * 8 + nf;
+      if (idx === to) return true;
+      if (board[idx]) break;
+      nr += dr;
+      nf += df;
+    }
+  }
+  return false;
 }
 
 export function isAttacked(board, sq, by) {
-  const r = rowOf(sq);
-  const f = colOf(sq);
-
-  // Pawns capture one step diagonally forward, so they attack from one row behind the target.
-  const attackerRow = r - (by === 'w' ? -1 : 1);
-  for (const df of [-1, 1]) {
-    if (!inside(attackerRow, f + df)) continue;
-    const p = board[attackerRow * 8 + f + df];
-    if (p && p.c === by && p.t === 'p') return true;
+  for (let i = 0; i < 64; i++) {
+    const p = board[i];
+    if (p && p.c === by && attacks(board, i, p, sq)) return true;
   }
-
-  for (const [dr, df] of KNIGHT_D) {
-    if (!inside(r + dr, f + df)) continue;
-    const p = board[(r + dr) * 8 + f + df];
-    if (p && p.c === by && p.t === 'n') return true;
-  }
-
-  for (const [dr, df] of KING_D) {
-    if (!inside(r + dr, f + df)) continue;
-    const p = board[(r + dr) * 8 + f + df];
-    if (p && p.c === by && p.t === 'k') return true;
-  }
-
-  const rayAttacked = (dirs, sliderTypes) => {
-    for (const [dr, df] of dirs) {
-      let nr = r + dr;
-      let nf = f + df;
-      while (inside(nr, nf)) {
-        const p = board[nr * 8 + nf];
-        if (p) {
-          if (p.c === by && sliderTypes.includes(p.t)) return true;
-          break;
-        }
-        nr += dr;
-        nf += df;
-      }
-    }
-    return false;
-  };
-  return rayAttacked(BISHOP_D, ['b', 'q']) || rayAttacked(ROOK_D, ['r', 'q']);
+  return false;
 }
 
 export function inCheck(board, color) {
   const king = board.findIndex((p) => p && p.t === 'k' && p.c === color);
   if (king < 0) return false;
   return isAttacked(board, king, opponent(color));
+}
+
+// Adds moves for sliding pieces along dirs until a blocker (capture allowed only if it is an enemy).
+function slideMoves(board, from, dirs, enemy, moves) {
+  const r = rowOf(from);
+  const f = colOf(from);
+  for (const [dr, df] of dirs) {
+    let nr = r + dr;
+    let nf = f + df;
+    while (inside(nr, nf)) {
+      const to = nr * 8 + nf;
+      const target = board[to];
+      if (target) {
+        if (target.c === enemy) moves.push({ from, to });
+        break;
+      }
+      moves.push({ from, to });
+      nr += dr;
+      nf += df;
+    }
+  }
 }
 
 // Pseudo-legal moves: follow piece movement rules but ignore whether our own king is left in check.
@@ -164,6 +213,8 @@ function pseudoMoves(st, color) {
     if (!p || p.c !== color) continue;
     const r = rowOf(from);
     const f = colOf(from);
+    const canLand = (to) => !board[to] || board[to].c === enemy;
+    const stepTo = (dr, df) => (inside(r + dr, f + df) ? (r + dr) * 8 + f + df : -1);
 
     if (p.t === 'p') {
       const addPawnMove = (to) => {
@@ -189,32 +240,68 @@ function pseudoMoves(st, color) {
       continue;
     }
 
-    if (p.t === 'n' || p.t === 'k') {
-      const deltas = p.t === 'n' ? KNIGHT_D : KING_D;
+    if (p.t === 'k' || p.t === 'n' || p.t === 'e' || p.t === 'c') {
+      const deltas = p.t === 'k' ? KING_D : KNIGHT_D;
       for (const [dr, df] of deltas) {
-        if (!inside(r + dr, f + df)) continue;
-        const to = (r + dr) * 8 + f + df;
-        const target = board[to];
-        if (!target || target.c === enemy) moves.push({ from, to });
+        const to = stepTo(dr, df);
+        if (to >= 0 && canLand(to)) moves.push({ from, to });
       }
     }
 
+    if (p.t === 'e') {
+      for (const [dr, df] of ROOK_D) {
+        const to = stepTo(dr, df);
+        if (to >= 0 && canLand(to)) moves.push({ from, to });
+      }
+    }
+
+    if (p.t === 'c') slideMoves(board, from, ROOK_D, enemy, moves);
+
     if (p.t === 'b' || p.t === 'r' || p.t === 'q') {
       const dirs = p.t === 'b' ? BISHOP_D : p.t === 'r' ? ROOK_D : [...BISHOP_D, ...ROOK_D];
-      for (const [dr, df] of dirs) {
-        let nr = r + dr;
-        let nf = f + df;
-        while (inside(nr, nf)) {
-          const to = nr * 8 + nf;
-          const target = board[to];
-          if (target) {
-            if (target.c === enemy) moves.push({ from, to });
-            break;
-          }
-          moves.push({ from, to });
-          nr += dr;
-          nf += df;
+      slideMoves(board, from, dirs, enemy, moves);
+    }
+
+    if (p.t === 't') {
+      slideMoves(board, from, BISHOP_D, enemy, moves);
+      if (!st.teleported[color]) {
+        for (let to = 0; to < 64; to++) {
+          if (!board[to]) moves.push({ from, to, tele: true });
         }
+      }
+    }
+
+    if (p.t === 'g') {
+      for (const [dr, df] of KING_D) {
+        const to = stepTo(dr, df);
+        if (to >= 0 && !board[to]) moves.push({ from, to });
+      }
+    }
+
+    if (p.t === 'h') {
+      for (const [dr, df] of BISHOP_D) {
+        const one = stepTo(dr, df);
+        if (one >= 0 && !board[one]) moves.push({ from, to: one });
+        // Jump over exactly one piece (any colour) to capture an enemy two squares away.
+        if (inside(r + 2 * dr, f + 2 * df)) {
+          const two = (r + 2 * dr) * 8 + f + 2 * df;
+          if (board[one] && board[two] && board[two].c === enemy) moves.push({ from, to: two });
+        }
+      }
+    }
+
+    if (p.t === 'a') {
+      for (const [dr, df] of ROOK_D) {
+        const one = stepTo(dr, df);
+        if (one < 0) continue;
+        if (!board[one]) {
+          moves.push({ from, to: one });
+          const two = inside(r + 2 * dr, f + 2 * df) ? (r + 2 * dr) * 8 + f + 2 * df : -1;
+          if (two >= 0 && !board[two]) moves.push({ from, to: two });
+        }
+        // Shoot an enemy exactly two squares away; the Catapult stays where it is.
+        const shot = inside(r + 2 * dr, f + 2 * df) ? (r + 2 * dr) * 8 + f + 2 * df : -1;
+        if (shot >= 0 && board[shot] && board[shot].c === enemy) moves.push({ from, to: shot, shot: true });
       }
     }
 
@@ -241,22 +328,30 @@ export function applyMove(st, m) {
   const board = st.board.slice();
   const p = board[m.from];
   const captured = board[m.to];
-  board[m.from] = null;
+  const teleported = { ...st.teleported };
 
-  if (p.t === 'p' && m.to === st.ep && !captured) {
-    // En passant: the captured pawn sits directly behind the target square.
-    board[m.to + (p.c === 'w' ? 8 : -8)] = null;
-  }
+  if (m.shot) {
+    // Catapult shot: the target is removed, the Catapult stays on its square.
+    board[m.to] = null;
+  } else {
+    board[m.from] = null;
 
-  board[m.to] = m.promo ? { t: m.promo, c: p.c } : p;
+    if (p.t === 'p' && m.to === st.ep && !captured) {
+      // En passant: the captured pawn sits directly behind the target square.
+      board[m.to + (p.c === 'w' ? 8 : -8)] = null;
+    }
 
-  if (p.t === 'k' && Math.abs(m.to - m.from) === 2) {
-    if (m.to > m.from) {
-      board[m.from + 1] = board[m.from + 3];
-      board[m.from + 3] = null;
-    } else {
-      board[m.from - 1] = board[m.from - 4];
-      board[m.from - 4] = null;
+    board[m.to] = m.promo ? { t: m.promo, c: p.c } : p;
+    if (m.tele) teleported[p.c] = true;
+
+    if (p.t === 'k' && Math.abs(m.to - m.from) === 2) {
+      if (m.to > m.from) {
+        board[m.from + 1] = board[m.from + 3];
+        board[m.from + 3] = null;
+      } else {
+        board[m.from - 1] = board[m.from - 4];
+        board[m.from - 4] = null;
+      }
     }
   }
 
@@ -270,8 +365,8 @@ export function applyMove(st, m) {
     if (m.from === sq || m.to === sq) castling[owner][side] = false;
   }
 
-  const ep = p.t === 'p' && Math.abs(m.to - m.from) === 16 ? (m.from + m.to) / 2 : null;
-  const resetsHalfmove = p.t === 'p' || Boolean(captured);
+  const ep = !m.shot && p.t === 'p' && Math.abs(m.to - m.from) === 16 ? (m.from + m.to) / 2 : null;
+  const resetsHalfmove = p.t === 'p' || Boolean(captured) || Boolean(m.shot);
 
   return {
     board,
@@ -281,6 +376,7 @@ export function applyMove(st, m) {
     halfmove: resetsHalfmove ? 0 : st.halfmove + 1,
     fullmove: st.turn === 'b' ? st.fullmove + 1 : st.fullmove,
     last: { from: m.from, to: m.to, promo: m.promo || null },
+    teleported,
   };
 }
 
@@ -289,12 +385,12 @@ export function legalMoves(st) {
   return pseudoMoves(st, us).filter((m) => !inCheck(applyMove(st, m).board, us));
 }
 
-// Returns the legal move matching from/to (and promotion piece if the move is a promotion).
-export function findLegalMove(st, from, to, promo) {
+// Returns the legal move for from/to. Promotion piece and teleport choice pick between candidates.
+export function findLegalMove(st, from, to, promo, tele = false) {
   const candidates = legalMoves(st).filter((m) => m.from === from && m.to === to);
   if (candidates.length === 0) return null;
   if (candidates[0].promo) return candidates.find((m) => m.promo === (promo || 'q')) || null;
-  return candidates[0];
+  return candidates.find((m) => Boolean(m.tele) === Boolean(tele)) || null;
 }
 
 export function gameStatus(st) {
@@ -310,7 +406,7 @@ export function gameStatus(st) {
 // ----- bot -----
 
 // Material values used only by the bot's evaluation (independent of lobby point costs).
-const VALUE = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+const VALUE = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0, h: 300, c: 800, e: 350, a: 350, g: 150, t: 400 };
 const SEARCH_DEPTH = { medium: 2, hard: 3 };
 
 function materialScore(st, me) {
@@ -369,7 +465,7 @@ export function chooseBotMove(st, mode) {
 // A random legal army for the bot: Queen first, then random pieces while it fits the budget.
 export function randomArmy() {
   const army = ['q'];
-  const pool = ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p', 'n', 'n', 'b', 'b', 'r', 'r'];
+  const pool = ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p', 'n', 'n', 'b', 'b', 'r', 'r', 'h', 'c', 'e', 'a', 'g', 't'];
   for (const t of pool.sort(() => Math.random() - 0.5)) {
     const candidate = [...army, t];
     if (validateArmy(candidate) === null) army.push(t);
