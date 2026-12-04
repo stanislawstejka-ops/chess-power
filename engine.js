@@ -1,7 +1,7 @@
 // Chess rules engine shared by the server (move validation, bot) and the browser client.
 //
 // Board: 64 squares, index 0 = a8 (top-left from White's view), index 63 = h1.
-// Piece: { t: type, c: 'w' | 'b' }, or null for an empty square.
+// Piece: { id, t: type, c: 'w' | 'b', hp }, or null for an empty square.
 // Army: the non-King pieces a player picked in the lobby. The King is always present and costs 0.
 // Layout: [[square, type], ...] including the King. It says where each piece starts the game.
 //
@@ -16,10 +16,11 @@
 //                  queen line, destroying every piece on that line up to the target square, including his own.
 //                  Hollow Purple cannot destroy a King.
 //   t Teleporter – moves like a Bishop; once per game it can teleport to any empty square instead.
+//   d DID        – moves like a pawn but does not promote. While a DID is alive, its side's pawns can JUMP at enemies.
 
 export const PIECE_NAMES = {
   k: 'King', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight', p: 'Pawn',
-  h: 'Hopper', c: 'Chancellor', e: 'Ranger', a: 'Catapult', j: 'Gojo', t: 'Teleporter',
+  h: 'Hopper', c: 'Chancellor', e: 'Ranger', a: 'Catapult', j: 'Gojo', t: 'Teleporter', d: 'DID',
 };
 // How each piece moves, and its ability if it has one (null = movement only).
 export const PIECE_INFO = {
@@ -28,16 +29,17 @@ export const PIECE_INFO = {
   r: { move: 'Slides any number of squares along a row or file.', ability: null },
   b: { move: 'Slides any number of squares diagonally.', ability: null },
   n: { move: 'Jumps in an L shape: 2 squares one way and 1 square sideways. Jumps over other pieces.', ability: null },
-  p: { move: 'Moves 1 square forward (2 from its starting row). Captures 1 square diagonally forward. Promotes on the last row.', ability: null },
+  p: { move: 'Moves 1 square forward (2 from its starting row). Captures 1 square diagonally forward. Promotes on the last row.', ability: 'While you have a DID on the board, each of your pawns can use JUMP to damage one enemy piece anywhere on the board. Each pawn has its own cooldown.' },
   h: { move: 'Steps 1 square diagonally to an empty square. Captures by jumping over exactly one piece diagonally to an enemy 2 squares away.', ability: null },
   c: { move: 'Moves like a Rook and a Knight combined.', ability: null },
   e: { move: 'Moves like a Knight, or 1 square up, down, left or right.', ability: null },
-  a: { move: 'Moves 1 or 2 squares up, down, left or right to empty squares. Can also shoot an enemy exactly 2 squares away in a straight line without moving.', ability: null },
+  a: { move: 'Moves 1 or 2 squares up, down, left or right to empty squares.', ability: 'Can shoot a non-King enemy exactly 2 squares away in a straight line without moving. A shot deals 1 damage.' },
   j: { move: 'Moves 1 square in any direction, to an empty square or capturing an enemy.', ability: 'Max one Gojo per army. After Gojo makes 2 moves, each turn you choose: a normal move (1 square) or the Hollow Purple ability. Hollow Purple: red and blue orbs merge in front of Gojo and fire along any queen line; Gojo stays where he is and every piece on the line up to the target square is destroyed, including your own. It cannot destroy a King and can be used any number of times.' },
   t: { move: 'Slides any number of squares diagonally, like a Bishop.', ability: 'Once per game, instead of moving, it can teleport to any empty square.' },
+  d: { move: 'Moves like a pawn: 1 square forward, or 2 from its starting row; captures 1 square diagonally forward. DID does not promote.', ability: 'While DID is on the board, all of its owner’s Pawns gain JUMP. DID has 3 HP.' },
 };
 
-export const COSTS = { p: 0.5, n: 2, b: 2, r: 2, q: 4, k: 0, h: 3, c: 5, e: 4, a: 4, j: 5, t: 4 };
+export const COSTS = { p: 0.5, n: 2, b: 2, r: 2, q: 4, k: 0, h: 3, c: 5, e: 4, a: 4, j: 5, t: 4, d: 3 };
 export const BUDGET = 30;
 export const MAX_PIECES = 16;
 export const MAX_PAWNS = 8;
@@ -58,6 +60,11 @@ const opponent = (c) => (c === 'w' ? 'b' : 'w');
 const sameTypes = (a, b) => [...a].sort().join() === [...b].sort().join();
 
 export const sqName = (i) => 'abcdefgh'[colOf(i)] + (8 - rowOf(i));
+export const maxHpFor = (t) => (t === 'p' ? 2 : 3);
+
+export function hasDid(board, color) {
+  return board.some((piece) => piece && piece.t === 'd' && piece.c === color);
+}
 
 export function armyCost(army) {
   return army.reduce((sum, t) => sum + COSTS[t], 0);
@@ -93,7 +100,7 @@ export function validateLayout(color, army, layout) {
   return null;
 }
 
-// Standard-looking start: each piece on its usual back-rank square, pawns on the second row.
+// Standard-looking start: each piece on its usual back-rank square, with overflow DID placed there too.
 export function defaultLayout(color, army) {
   const home = color === 'w' ? 56 : 0;
   const pawnRow = color === 'w' ? 48 : 8;
@@ -101,7 +108,7 @@ export function defaultLayout(color, army) {
   const usedBack = Array(8).fill(false);
   const overflow = [];
   for (const t of [...army, 'k']) {
-    if (t === 'p') continue;
+    if (t === 'p' || t === 'd') continue;
     let f = BACK_RANK.findIndex((bt, i) => bt === t && !usedBack[i]);
     if (f < 0) f = usedBack.findIndex((u) => !u);
     if (f < 0) {
@@ -111,17 +118,28 @@ export function defaultLayout(color, army) {
     usedBack[f] = true;
     layout.push([home + f, t]);
   }
-  const pawns = army.filter((t) => t === 'p');
-  pawns.forEach((t, i) => layout.push([pawnRow + i, t]));
-  overflow.forEach((t, i) => layout.push([pawnRow + pawns.length + i, t]));
+  const pawnLike = army.filter((t) => t === 'p' || t === 'd');
+  const pawnRowPieces = pawnLike.slice(0, 8);
+  pawnRowPieces.forEach((t, i) => layout.push([pawnRow + i, t]));
+  for (const t of pawnLike.slice(8)) {
+    const f = usedBack.findIndex((used) => !used);
+    if (f < 0) {
+      overflow.push(t);
+      continue;
+    }
+    usedBack[f] = true;
+    layout.push([home + f, t]);
+  }
+  overflow.forEach((t, i) => layout.push([pawnRow + pawnRowPieces.length + i, t]));
   return layout;
 }
 
 // layouts = { w: [[sq, type], ...], b: [[sq, type], ...] }
 export function initialState(layouts) {
   const board = Array(64).fill(null);
+  let nextPieceId = 1;
   for (const c of ['w', 'b']) {
-    for (const [sq, t] of layouts[c]) board[sq] = { t, c };
+    for (const [sq, t] of layouts[c]) board[sq] = { id: nextPieceId++, t, c, hp: maxHpFor(t) };
   }
   const castling = { w: { k: false, q: false }, b: { k: false, q: false } };
   for (const c of ['w', 'b']) {
@@ -141,6 +159,7 @@ export function initialState(layouts) {
     last: null,
     teleported: { w: false, b: false }, // each side may teleport once per game
     gojo: { w: 0, b: 0 },               // moves made by each side's Gojo (Hollow Purple unlocks at 2)
+    turnCount: { w: 0, b: 0 },
   };
 }
 
@@ -153,7 +172,7 @@ function attacks(board, from, p, to) {
   const adjacent = Math.max(Math.abs(dr), Math.abs(df)) === 1;
   const knight = (Math.abs(dr) === 2 && Math.abs(df) === 1) || (Math.abs(dr) === 1 && Math.abs(df) === 2);
   switch (p.t) {
-    case 'p': return dr === (p.c === 'w' ? -1 : 1) && Math.abs(df) === 1;
+    case 'p': case 'd': return dr === (p.c === 'w' ? -1 : 1) && Math.abs(df) === 1;
     case 'n': return knight;
     case 'k': return adjacent;
     case 'j': return adjacent;
@@ -163,7 +182,7 @@ function attacks(board, from, p, to) {
     case 'r': return rayReaches(board, from, ROOK_D, to);
     case 'q': return rayReaches(board, from, [...BISHOP_D, ...ROOK_D], to);
     case 'h': return Math.abs(dr) === 2 && Math.abs(df) === 2 && Boolean(board[(r + dr / 2) * 8 + f + df / 2]);
-    case 'a': return (dr === 0 && Math.abs(df) === 2) || (df === 0 && Math.abs(dr) === 2);
+    case 'a': return false;
     default: return false;
   }
 }
@@ -211,7 +230,7 @@ function slideMoves(board, from, dirs, enemy, moves) {
       const to = nr * 8 + nf;
       const target = board[to];
       if (target) {
-        if (target.c === enemy) moves.push({ from, to });
+        if (target.c === enemy && target.t !== 'k') moves.push({ from, to });
         break;
       }
       moves.push({ from, to });
@@ -235,12 +254,12 @@ function pseudoMoves(st, color) {
     if (!p || p.c !== color) continue;
     const r = rowOf(from);
     const f = colOf(from);
-    const canLand = (to) => !board[to] || board[to].c === enemy;
+    const canLand = (to) => !board[to] || (board[to].c === enemy && board[to].t !== 'k');
     const stepTo = (dr, df) => (inside(r + dr, f + df) ? (r + dr) * 8 + f + df : -1);
 
-    if (p.t === 'p') {
+    if (p.t === 'p' || p.t === 'd') {
       const addPawnMove = (to) => {
-        if (rowOf(to) === lastRow) {
+        if (p.t === 'p' && rowOf(to) === lastRow) {
           for (const promo of PROMOTION_TYPES) moves.push({ from, to, promo });
         } else {
           moves.push({ from, to });
@@ -257,7 +276,13 @@ function pseudoMoves(st, color) {
         if (!inside(r1, f + df)) continue;
         const to = r1 * 8 + f + df;
         const target = board[to];
-        if ((target && target.c === enemy) || (!target && to === st.ep)) addPawnMove(to);
+        if ((target && target.c === enemy && target.t !== 'k') || (!target && to === st.ep)) addPawnMove(to);
+      }
+      if (p.t === 'p' && hasDid(board, color)
+        && (p.jumpReadyAt ?? 0) <= (st.turnCount?.[color] ?? 0)) {
+        for (let to = 0; to < 64; to++) {
+          if (board[to] && board[to].c === enemy && board[to].t !== 'k') moves.push({ from, to, jump: true });
+        }
       }
       continue;
     }
@@ -323,7 +348,7 @@ function pseudoMoves(st, color) {
         // Jump over exactly one piece (any colour) to capture an enemy two squares away.
         if (inside(r + 2 * dr, f + 2 * df)) {
           const two = (r + 2 * dr) * 8 + f + 2 * df;
-          if (board[one] && board[two] && board[two].c === enemy) moves.push({ from, to: two });
+          if (board[one] && board[two] && board[two].c === enemy && board[two].t !== 'k') moves.push({ from, to: two });
         }
       }
     }
@@ -339,7 +364,7 @@ function pseudoMoves(st, color) {
         }
         // Shoot an enemy exactly two squares away; the Catapult stays where it is.
         const shot = inside(r + 2 * dr, f + 2 * df) ? (r + 2 * dr) * 8 + f + 2 * df : -1;
-        if (shot >= 0 && board[shot] && board[shot].c === enemy) moves.push({ from, to: shot, shot: true });
+        if (shot >= 0 && board[shot] && board[shot].c === enemy && board[shot].t !== 'k') moves.push({ from, to: shot, shot: true });
       }
     }
 
@@ -367,8 +392,17 @@ export function applyMove(st, m) {
   const p = board[m.from];
   const captured = board[m.to];
   const teleported = { ...st.teleported };
+  const turnCount = { ...(st.turnCount || { w: 0, b: 0 }) };
 
-  if (m.hp) {
+  if (m.jump) {
+    const pawn = { ...p, jumpReadyAt: (turnCount[p.c] ?? 0) + 2 };
+    board[m.from] = pawn;
+    const target = board[m.to];
+    if (target) {
+      const hp = (target.hp ?? maxHpFor(target.t)) - 1;
+      board[m.to] = hp > 0 ? { ...target, hp } : null;
+    }
+  } else if (m.hp) {
     // Hollow Purple: Gojo stays on his square; every piece on the line up to and including the target square is destroyed.
     const step = Math.sign(rowOf(m.to) - rowOf(m.from)) * 8 + Math.sign(colOf(m.to) - colOf(m.from));
     for (let s = m.from + step; ; s += step) {
@@ -376,8 +410,12 @@ export function applyMove(st, m) {
       if (s === m.to) break;
     }
   } else if (m.shot) {
-    // Catapult shot: the target is removed, the Catapult stays on its square.
-    board[m.to] = null;
+    // Catapult shots deal one hit of damage; the Catapult stays on its square.
+    const target = board[m.to];
+    if (target && target.t !== 'k') {
+      const hp = (target.hp ?? maxHpFor(target.t)) - 1;
+      board[m.to] = hp > 0 ? { ...target, hp } : null;
+    }
   } else {
     board[m.from] = null;
 
@@ -386,7 +424,7 @@ export function applyMove(st, m) {
       board[m.to + (p.c === 'w' ? 8 : -8)] = null;
     }
 
-    board[m.to] = m.promo ? { t: m.promo, c: p.c } : p;
+    board[m.to] = m.promo ? { ...p, t: m.promo, hp: maxHpFor(m.promo) } : p;
     if (m.tele) teleported[p.c] = true;
 
     if (p.t === 'k' && Math.abs(m.to - m.from) === 2) {
@@ -415,8 +453,9 @@ export function applyMove(st, m) {
   const gojo = { ...st.gojo };
   if (p.t === 'j') gojo[p.c] += 1;
 
-  const ep = !m.shot && !m.hp && p.t === 'p' && Math.abs(m.to - m.from) === 16 ? (m.from + m.to) / 2 : null;
-  const resetsHalfmove = p.t === 'p' || Boolean(captured) || Boolean(m.shot) || Boolean(m.hp);
+  const ep = !m.shot && !m.hp && !m.jump && p.t === 'p' && Math.abs(m.to - m.from) === 16 ? (m.from + m.to) / 2 : null;
+  const resetsHalfmove = p.t === 'p' || p.t === 'd' || Boolean(captured) || Boolean(m.shot) || Boolean(m.hp) || Boolean(m.jump);
+  turnCount[p.c] = (turnCount[p.c] ?? 0) + 1;
 
   return {
     board,
@@ -425,9 +464,10 @@ export function applyMove(st, m) {
     ep,
     halfmove: resetsHalfmove ? 0 : st.halfmove + 1,
     fullmove: st.turn === 'b' ? st.fullmove + 1 : st.fullmove,
-    last: { from: m.from, to: m.to, promo: m.promo || null, hp: Boolean(m.hp) },
+    last: { from: m.from, to: m.to, promo: m.promo || null, hp: Boolean(m.hp), jump: Boolean(m.jump), shot: Boolean(m.shot) },
     teleported,
     gojo,
+    turnCount,
   };
 }
 
@@ -437,10 +477,11 @@ export function legalMoves(st) {
 }
 
 // Returns the legal move for from/to. Promotion piece, teleport and Hollow Purple choose between candidates.
-export function findLegalMove(st, from, to, promo, tele = false, hp = false) {
+export function findLegalMove(st, from, to, promo, tele = false, hp = false, jump = false) {
   const candidates = legalMoves(st).filter((m) => m.from === from && m.to === to);
   return candidates.find((m) => Boolean(m.tele) === Boolean(tele)
     && Boolean(m.hp) === Boolean(hp)
+    && Boolean(m.jump) === Boolean(jump)
     && (!m.promo || m.promo === (promo || 'q'))) || null;
 }
 
@@ -465,24 +506,30 @@ export function pieceReach(t, sq, unlocked = false) {
 // ----- bot -----
 
 // Material values used only by the bot's evaluation (independent of lobby point costs).
-const VALUE = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0, h: 300, c: 800, e: 350, a: 350, j: 150, t: 400 };
+const VALUE = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0, h: 300, c: 800, e: 350, a: 350, j: 150, t: 400, d: 280 };
 const SEARCH_DEPTH = { medium: 2, hard: 3 };
 
 function materialScore(st, me) {
   let score = 0;
   for (const p of st.board) {
-    if (p) score += (p.c === me ? 1 : -1) * VALUE[p.t];
+    if (p) score += (p.c === me ? 1 : -1) * VALUE[p.t] * ((p.hp ?? maxHpFor(p.t)) / maxHpFor(p.t));
   }
   return score;
 }
 
 function search(st, depth, alpha, beta, me) {
+  if (depth === 0) {
+    const score = materialScore(st, me);
+    if (!inCheck(st.board, st.turn)) return score;
+    if (legalMoves(st).length === 0) return st.turn === me ? -100000 : 100000;
+    return score;
+  }
+
   const moves = legalMoves(st);
   if (moves.length === 0) {
     if (!inCheck(st.board, st.turn)) return 0;
     return st.turn === me ? -100000 : 100000;
   }
-  if (depth === 0) return materialScore(st, me);
 
   const maximizing = st.turn === me;
   let best = maximizing ? -Infinity : Infinity;
@@ -510,13 +557,15 @@ export function chooseBotMove(st, mode) {
   const me = st.turn;
   let best = null;
   let bestScore = -Infinity;
+  let alpha = -Infinity;
   // Random order first, so equally good moves are not always picked in the same order.
   for (const m of moves.sort(() => Math.random() - 0.5)) {
-    const score = search(applyMove(st, m), depth - 1, -Infinity, Infinity, me);
+    const score = search(applyMove(st, m), depth - 1, alpha, Infinity, me);
     if (score > bestScore) {
       bestScore = score;
       best = m;
     }
+    alpha = Math.max(alpha, bestScore);
   }
   return best;
 }
@@ -524,7 +573,7 @@ export function chooseBotMove(st, mode) {
 // A random legal army for the bot: Queen first, then random pieces while it fits the budget.
 export function randomArmy() {
   const army = ['q'];
-  const pool = ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p', 'n', 'n', 'b', 'b', 'r', 'r', 'h', 'c', 'e', 'a', 'j', 't'];
+  const pool = ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p', 'n', 'n', 'b', 'b', 'r', 'r', 'h', 'c', 'e', 'a', 'j', 't', 'd'];
   for (const t of pool.sort(() => Math.random() - 0.5)) {
     const candidate = [...army, t];
     if (validateArmy(candidate) === null) army.push(t);
