@@ -282,66 +282,6 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
 .piece { width: 78%; height: 78%; pointer-events: none; }
 .cell .piece { width: 80%; height: 80%; }
 
-/* Gojo: Hollow Purple targeting */
-.sq.target-hp::after {
-  content: "";
-  position: absolute;
-  width: 34%;
-  height: 34%;
-  border-radius: 50%;
-  background: radial-gradient(circle, #f3e8ff 0%, #a855f7 55%, #6d28d9 100%);
-  box-shadow: 0 0 8px 2px rgba(168, 85, 247, 0.8);
-  pointer-events: none;
-}
-.sq.capture-hp::after {
-  content: "";
-  position: absolute;
-  inset: 4%;
-  border-radius: 50%;
-  border: 5px solid #a855f7;
-  box-shadow: 0 0 10px 2px rgba(168, 85, 247, 0.7);
-  pointer-events: none;
-}
-.sq.hp-path { box-shadow: inset 0 0 0 999px rgba(168, 85, 247, 0.38); }
-.sq.hp-aim { outline: 3px solid #e9d5ff; outline-offset: -3px; z-index: 1; }
-.sq.charging .piece { filter: drop-shadow(0 0 6px #ef4444) drop-shadow(0 0 8px #3b82f6); animation: charge-pulse 0.5s ease-in-out infinite alternate; }
-@keyframes charge-pulse { from { transform: scale(1); } to { transform: scale(1.12); } }
-.sq.arrive .piece { animation: arrive 0.45s cubic-bezier(.2,.9,.3,1.3); }
-@keyframes arrive { from { transform: scale(1.8); opacity: 0; filter: drop-shadow(0 0 14px #a855f7); } to { transform: scale(1); opacity: 1; } }
-
-.ability {
-  width: min(94vw, 560px);
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--panel);
-  border: 1px solid #5b3d8f;
-}
-.ability .row { display: flex; gap: 8px; }
-.ability button { flex: 1; padding: 10px 8px; font-weight: 700; }
-.ability button.active { background: linear-gradient(135deg, #ef4444, #7c3aed 50%, #3b82f6); color: #fff; border-color: #e9d5ff; box-shadow: 0 0 10px rgba(168, 85, 247, 0.7); }
-.ability button.mv.active { background: var(--accent); box-shadow: none; border-color: transparent; }
-.ability p { margin: 6px 0 0; }
-
-/* Hollow Purple animation layer */
-.fx { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
-.fx > * { position: absolute; border-radius: 50%; will-change: transform, opacity; }
-.fx .orb { mix-blend-mode: screen; }
-.fx .orb.red { background: radial-gradient(circle, #fff 0%, #ff8a8a 25%, #ef4444 55%, rgba(239, 68, 68, 0) 72%); box-shadow: 0 0 24px 8px rgba(239, 68, 68, 0.75); }
-.fx .orb.blue { background: radial-gradient(circle, #fff 0%, #93c5fd 25%, #3b82f6 55%, rgba(59, 130, 246, 0) 72%); box-shadow: 0 0 24px 8px rgba(59, 130, 246, 0.75); }
-.fx .orb.purple { background: radial-gradient(circle, #fff 0%, #f0abfc 22%, #a855f7 50%, #5b21b6 68%, rgba(91, 33, 182, 0) 74%); box-shadow: 0 0 40px 16px rgba(168, 85, 247, 0.85); }
-.fx .ring { border: 3px solid rgba(233, 213, 255, 0.9); box-shadow: 0 0 14px rgba(168, 85, 247, 0.9); }
-.fx .flash { background: radial-gradient(circle, #fff 0%, rgba(233, 213, 255, 0.9) 35%, rgba(168, 85, 247, 0) 70%); }
-.fx .beam { border-radius: 999px; transform-origin: 0 50%; background: linear-gradient(to bottom, rgba(124, 58, 237, 0), #7c3aed 22%, #f5e1ff 50%, #7c3aed 78%, rgba(124, 58, 237, 0)); box-shadow: 0 0 22px 6px rgba(168, 85, 247, 0.8); }
-.fx .spark { width: 6px; height: 6px; }
-.board-wrap.shake { animation: shake 0.35s linear; }
-@keyframes shake {
-  0%, 100% { transform: translate(0, 0); }
-  20% { transform: translate(-5px, 3px); }
-  40% { transform: translate(5px, -3px); }
-  60% { transform: translate(-3px, -2px); }
-  80% { transform: translate(3px, 2px); }
-}
-
 .promo {
   position: absolute;
   inset: 0;
@@ -374,8 +314,7 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   }
   .game-layout .status { grid-column: 1 / -1; }
   .game-layout .board-wrap { grid-column: 1; grid-row: 2; }
-  .game-layout .ability { grid-column: 1; grid-row: 3; }
-  .game-layout .controls { grid-column: 1; grid-row: 4; }
+  .game-layout .controls { grid-column: 1; grid-row: 3; }
   .game-layout > .panel { grid-column: 2; max-width: none; }
   .players { flex-direction: row; align-items: flex-start; max-width: 960px; }
   .players > .panel { flex: 1; }
@@ -431,7 +370,6 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
             <div id="promo-choices" class="row"></div>
           </div>
         </div>
-        <div id="ability" class="ability hidden"></div>
         <div class="controls">
           <button id="resign-btn" class="danger">Resign</button>
           <button id="newgame-btn" class="primary hidden">Back to lobby</button>
@@ -461,7 +399,7 @@ const ICON = {
   c: '<polygon points="20,3 24,14 36,14 26,21 30,33 20,26 10,33 14,21 4,14 16,14"/>',
   e: '<polygon points="20,4 35,15 29,35 11,35 5,15"/>',
   a: '<rect x="7" y="10" width="26" height="20" rx="3"/><line x1="7" y1="30" x2="33" y2="12" fill="none" stroke-width="4"/>',
-  j: '<path d="M8 38l3-7 9 3 9-3 3 7z"/><path d="M11 19v4c0 4 4 8 9 8s9-4 9-8v-4z"/><path d="M9 20C6 15 8 10 11 8L8 3l7 3 2-5 4 5 4-5 1 5 7-3-3 6c3 3 3 8 1 11z"/><rect x="9" y="16" width="22" height="5" rx="1.5" fill="currentColor"/><circle cx="33" cy="31" r="3.6" fill="#a855f7" stroke="#5b21b6" stroke-width="1.2"/>',
+  j: '<circle cx="20" cy="14" r="8"/><rect x="11" y="11" width="18" height="5" fill="#4f9d69"/><path d="M11 26h18l4 10H7z"/>',
   t: '<circle cx="20" cy="20" r="15"/><circle cx="20" cy="20" r="6" fill="none"/>',
 };
 const PICKABLE = ['p', 'n', 'b', 'r', 'q', 'h', 'c', 'e', 'a', 'j', 't'];
@@ -471,7 +409,7 @@ const COLOR_NAME = { w: 'White', b: 'Black' };
 function pieceSvg(color, t) {
   const fill = color === 'w' ? '#fffdf7' : '#2a2118';
   const stroke = color === 'w' ? '#2a2118' : '#fffdf7';
-  return `<svg class="pc" viewBox="0 0 40 40" fill="${fill}" stroke="${stroke}" color="${stroke}" stroke-width="2" stroke-linejoin="round" aria-hidden="true">${ICON[t]}</svg>`;
+  return `<svg class="pc" viewBox="0 0 40 40" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round" aria-hidden="true">${ICON[t]}</svg>`;
 }
 const glyphHtml = (color, t, cls = '') => `<span class="${cls}">${pieceSvg(color, t)}</span>`;
 const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -503,7 +441,6 @@ const el = {
   newgameBtn: $('newgame-btn'),
   leaveBtn: $('leave-btn'),
   gameArmy: $('game-army'),
-  ability: $('ability'),
   infoGame: $('info-game'),
   promo: $('promo'),
   promoChoices: $('promo-choices'),
@@ -518,10 +455,6 @@ let drag = null;            // pointer drag: { kind: 'cell' | 'card', ... }
 let openLobbies = [];
 let socket = null;
 let reconnectTimer = null;
-let hpMode = false;         // Gojo: Hollow Purple ability chosen instead of a normal move
-let hpAim = null;           // Gojo: square currently aimed at (second tap fires)
-let animating = false;      // Hollow Purple animation in progress (board input locked)
-let pendingView = null;     // server view that arrived while animating
 
 const myColor = () => view.color;
 const opponentOf = (c) => (c === 'w' ? 'b' : 'w');
@@ -559,34 +492,13 @@ function setConnection(online) {
   el.connection.className = `connection ${online ? 'online' : 'offline'}`;
 }
 
-function commitView(msg) {
-  view = msg;
-  saveSession({ code: msg.code, color: msg.color, token: msg.token });
-  if (msg.phase !== 'lobby') {
-    selected = null;
-    hpMode = false;
-    hpAim = null;
-  }
-  render();
-}
-
-// A new view that contains a Hollow Purple move first plays the animation on the previous board.
-function applyView(msg) {
-  if (animating) {
-    pendingView = msg;
-    return;
-  }
-  const prev = view;
-  const isHp = prev && prev.phase === 'playing' && msg.phase === 'playing' && prev.code === msg.code
-    && msg.state.last && msg.state.last.hp && prev.state.turn !== msg.state.turn;
-  if (isHp) playHollowPurple(prev.state, msg);
-  else commitView(msg);
-}
-
 function handleServerMessage(msg) {
   switch (msg.type) {
     case 'view':
-      applyView(msg);
+      view = msg;
+      saveSession({ code: msg.code, color: msg.color, token: msg.token });
+      if (msg.phase !== 'lobby') selected = null;
+      render();
       break;
     case 'lobbies':
       openLobbies = msg.lobbies;
@@ -1046,28 +958,14 @@ el.lobbyLeaveBtn.addEventListener('click', leave);
 
 // ----- game -----
 
-// Squares from `from` (exclusive) to `to` (inclusive) along a straight line.
-function lineSquares(from, to) {
-  const step = Math.sign(rowOf(to) - rowOf(from)) * 8 + Math.sign(colOf(to) - colOf(from));
-  const out = [];
-  for (let s = from + step; ; s += step) {
-    out.push(s);
-    if (s === to) break;
-  }
-  return out;
-}
-
-function renderGame(stateOverride = null) {
+function renderGame() {
   el.promo.classList.add('hidden');
-  const { status } = view;
-  const state = stateOverride || view.state;
+  const { state, status } = view;
   const me = myColor();
   const flip = me === 'b';
-  const legal = animating ? [] : legalMoves(state);
-  const targets = selected === null ? [] : legal.filter((m) => m.from === selected && Boolean(m.hp) === hpMode);
+  const legal = legalMoves(state);
+  const targets = selected === null ? [] : legal.filter((m) => m.from === selected);
   const targetSquares = new Map(targets.map((m) => [m.to, m]));
-  const aimPath = hpMode && hpAim !== null && selected !== null && targetSquares.has(hpAim)
-    ? new Set(lineSquares(selected, hpAim)) : new Set();
   const kingInCheck = status.check ? state.board.findIndex((p) => p && p.t === 'k' && p.c === state.turn) : -1;
   const opponentConnected = view.seats[opponentOf(me)].connected;
 
@@ -1080,9 +978,7 @@ function renderGame(stateOverride = null) {
     if (state.last && (state.last.from === sq || state.last.to === sq)) cell.classList.add('last');
     if (sq === selected) cell.classList.add('selected');
     if (sq === kingInCheck) cell.classList.add('check');
-    if (targetSquares.has(sq)) cell.classList.add(hpMode ? (piece ? 'capture-hp' : 'target-hp') : (piece ? 'capture' : 'target'));
-    if (aimPath.has(sq)) cell.classList.add('hp-path');
-    if (hpMode && sq === hpAim) cell.classList.add('hp-aim');
+    if (targetSquares.has(sq)) cell.classList.add(piece ? 'capture' : 'target');
 
     if (piece) cell.innerHTML = glyphHtml(piece.c, piece.t, 'piece');
     if (d % 8 === 0) addCoord(cell, 'rank', String(8 - rowOf(sq)));
@@ -1092,7 +988,6 @@ function renderGame(stateOverride = null) {
     el.board.appendChild(cell);
   }
 
-  renderAbility(state);
   el.status.textContent = gameStatusText(status, state, opponentConnected);
   el.status.classList.toggle('alert', !status.over && (!opponentConnected || status.check));
 
@@ -1101,226 +996,6 @@ function renderGame(stateOverride = null) {
   const armies = ['w', 'b'].map((c) => `${COLOR_NAME[c]} (${view.seats[c].bot ? 'bot' : 'player'}): ${view.seats[c].army.map((t) => PIECE_NAMES[t]).join(', ') || 'none'}`);
   el.gameArmy.textContent = armies.join(' · ');
   renderInfo();
-}
-
-// ----- Hollow Purple animation: red and blue orbs appear on both sides of Gojo, merge into purple, then fire -----
-
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const done = (anim) => anim.finished.catch(() => {});
-
-async function playHollowPurple(prevState, msg) {
-  animating = true;
-  selected = null;
-  hpMode = false;
-  hpAim = null;
-  renderGame(prevState);
-  try {
-    await runHollowPurpleFx(prevState, msg.state.last);
-  } catch (err) {
-    console.error(err);
-  }
-  animating = false;
-  commitView(msg);
-  const dest = el.board.children[view.color === 'b' ? 63 - msg.state.last.to : msg.state.last.to];
-  if (dest) dest.classList.add('arrive');
-  if (pendingView) {
-    const next = pendingView;
-    pendingView = null;
-    applyView(next);
-  }
-}
-
-async function runHollowPurpleFx(prevState, last) {
-  const wrap = el.board.parentElement;
-  const wr = wrap.getBoundingClientRect();
-  const flip = view.color === 'b';
-  const cellOf = (sq) => el.board.children[flip ? 63 - sq : sq];
-  const centre = (sq) => {
-    const r = cellOf(sq).getBoundingClientRect();
-    return { x: r.left + r.width / 2 - wr.left, y: r.top + r.height / 2 - wr.top, size: r.width };
-  };
-  const a = centre(last.from);
-  const b = centre(last.to);
-  const cell = a.size;
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const dist = Math.hypot(dx, dy);
-  const angle = Math.atan2(dy, dx);
-  const px = -dy / dist; // unit vector perpendicular to the firing line
-  const py = dx / dist;
-  const side = cell * 1.05;
-  // Gojo on an edge: slide the orb pair sideways (smallest shift) so both orbs stay on the board.
-  const inside = (x, y) => x >= cell * 0.45 && x <= wr.width - cell * 0.45 && y >= cell * 0.45 && y <= wr.height - cell * 0.45;
-  let shift = 0;
-  for (let t = 0; t <= cell * 2.5; t += cell * 0.05) {
-    const fit = [t, -t].find((v) => inside(a.x + px * (v + side), a.y + py * (v + side)) && inside(a.x + px * (v - side), a.y + py * (v - side)));
-    if (fit !== undefined) {
-      shift = fit;
-      break;
-    }
-  }
-  const m = { x: a.x + px * shift, y: a.y + py * shift };
-
-  const fx = document.createElement('div');
-  fx.className = 'fx';
-  wrap.appendChild(fx);
-  const make = (cls, x, y, size) => {
-    const d = document.createElement('div');
-    d.className = cls;
-    d.style.width = `${size}px`;
-    d.style.height = `${size}px`;
-    d.style.left = `${x - size / 2}px`;
-    d.style.top = `${y - size / 2}px`;
-    d.style.opacity = '0';
-    fx.appendChild(d);
-    return d;
-  };
-  const gojoCell = cellOf(last.from);
-  const ease = 'cubic-bezier(.2,.8,.2,1)';
-
-  try {
-    gojoCell.classList.add('charging');
-
-    // 1. Red on one side of Gojo, blue on the other, growing with sparks drawn into them.
-    const red = make('orb red', m.x + px * side, m.y + py * side, cell * 0.8);
-    const blue = make('orb blue', m.x - px * side, m.y - py * side, cell * 0.8);
-    const grow = (orb) => orb.animate(
-      [{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
-      { duration: 800, easing: ease, fill: 'forwards' },
-    );
-    grow(red);
-    grow(blue);
-    const sparks = [];
-    for (const [orb, colour, sign] of [[red, '#ff6b6b', 1], [blue, '#7db4ff', -1]]) {
-      for (let i = 0; i < 9; i++) {
-        const sp = make('spark', m.x + px * side * sign, m.y + py * side * sign, 6);
-        sp.style.background = colour;
-        sp.style.boxShadow = `0 0 6px 2px ${colour}`;
-        const ang = Math.random() * Math.PI * 2;
-        const rad = cell * (0.9 + Math.random() * 0.6);
-        sparks.push(sp.animate(
-          [{ transform: `translate(${Math.cos(ang) * rad}px, ${Math.sin(ang) * rad}px) scale(1)`, opacity: 0 },
-            { opacity: 1, offset: 0.3 },
-            { transform: 'translate(0, 0) scale(0.3)', opacity: 0 }],
-          { duration: 600 + Math.random() * 400, delay: Math.random() * 600, iterations: Infinity, easing: 'ease-in' },
-        ));
-      }
-    }
-    await wait(1100);
-    for (const orb of [red, blue]) {
-      orb.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], { duration: 400, iterations: 1 });
-    }
-    await wait(350);
-
-    // 2. The orbs rush into each other.
-    const merge = (orb, sign) => orb.animate(
-      [{ transform: 'translate(0, 0) scale(1)', opacity: 1 },
-        { transform: `translate(${-px * side * sign}px, ${-py * side * sign}px) scale(0.7)`, opacity: 1 }],
-      { duration: 480, easing: 'cubic-bezier(.6,0,.9,.4)', fill: 'forwards' },
-    );
-    merge(red, 1);
-    merge(blue, -1);
-    await wait(470);
-    sparks.forEach((s) => s.cancel());
-    fx.querySelectorAll('.spark').forEach((s) => s.remove());
-
-    // 3. Flash, then the purple orb swells and trembles.
-    red.remove();
-    blue.remove();
-    const flash = make('flash', m.x, m.y, cell * 3.2);
-    flash.animate([{ transform: 'scale(0.2)', opacity: 1 }, { transform: 'scale(1)', opacity: 0 }], { duration: 450, easing: 'ease-out', fill: 'forwards' });
-    const ring = make('ring', m.x, m.y, cell * 1.6);
-    ring.animate([{ transform: 'scale(0.3)', opacity: 1 }, { transform: 'scale(1.9)', opacity: 0 }], { duration: 600, easing: 'ease-out', fill: 'forwards' });
-    wrap.classList.add('shake');
-    const purple = make('orb purple', m.x, m.y, cell * 1.5);
-    const charge = purple.animate(
-      [{ transform: 'scale(0.2)', opacity: 1 }, { transform: 'scale(1)', opacity: 1, offset: 0.35 },
-        { transform: 'scale(0.9) rotate(20deg)', opacity: 1, offset: 0.6 }, { transform: 'scale(1.2) rotate(-20deg)', opacity: 1, offset: 0.85 },
-        { transform: 'scale(1.1)', opacity: 1 }],
-      { duration: 800, easing: 'ease-out', fill: 'forwards' },
-    );
-    await done(charge);
-    wrap.classList.remove('shake');
-    // Offset of the purple orb from Gojo (non-zero only when the orbs were shifted away from an edge).
-    const ox = a.x - m.x;
-    const oy = a.y - m.y;
-    const tx = b.x - m.x;
-    const ty = b.y - m.y;
-    if (shift) await done(purple.animate([{ transform: 'translate(0, 0) scale(1.1)' }, { transform: `translate(${ox}px, ${oy}px) scale(1.1)` }], { duration: 220, easing: 'ease-in-out', fill: 'forwards' }));
-
-    // 4. Fire: a beam shoots along the line, everything it crosses is destroyed.
-    gojoCell.classList.remove('charging');
-    const gojoPiece = gojoCell.querySelector('.piece');
-    if (gojoPiece) gojoPiece.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: 'forwards' });
-    const FIRE = 320;
-    const beamH = cell * 0.85;
-    const beam = document.createElement('div');
-    beam.className = 'beam';
-    beam.style.left = `${a.x}px`;
-    beam.style.top = `${a.y - beamH / 2}px`;
-    beam.style.width = `${dist}px`;
-    beam.style.height = `${beamH}px`;
-    beam.style.opacity = '0';
-    fx.insertBefore(beam, purple);
-    const rot = `rotate(${angle}rad)`;
-    beam.animate(
-      [{ transform: `${rot} scaleX(0) scaleY(0.4)`, opacity: 1 }, { transform: `${rot} scaleX(1) scaleY(1)`, opacity: 1 }],
-      { duration: FIRE, easing: 'cubic-bezier(.5,0,.9,.5)', fill: 'forwards' },
-    );
-    const fly = purple.animate(
-      [{ transform: `translate(${ox}px, ${oy}px) scale(1.1)` }, { transform: `translate(${tx}px, ${ty}px) scale(1.3)` }],
-      { duration: FIRE, easing: 'cubic-bezier(.5,0,.9,.5)', fill: 'forwards' },
-    );
-    const path = lineSquares(last.from, last.to);
-    path.forEach((sq, i) => {
-      const piece = cellOf(sq).querySelector('.piece');
-      if (!piece) return;
-      piece.animate(
-        [{ transform: 'scale(1)', opacity: 1, filter: 'none' },
-          { transform: 'scale(1.3)', opacity: 1, filter: 'brightness(3) drop-shadow(0 0 8px #a855f7)', offset: 0.4 },
-          { transform: 'scale(0.2)', opacity: 0, filter: 'brightness(3)' }],
-        { duration: 380, delay: FIRE * ((i + 1) / path.length) * 0.85, fill: 'forwards', easing: 'ease-in' },
-      );
-    });
-    await done(fly);
-
-    // 5. Impact.
-    const boom = make('flash', b.x, b.y, cell * 3.6);
-    boom.animate([{ transform: 'scale(0.2)', opacity: 1 }, { transform: 'scale(1)', opacity: 0 }], { duration: 500, easing: 'ease-out', fill: 'forwards' });
-    const boomRing = make('ring', b.x, b.y, cell * 1.4);
-    boomRing.animate([{ transform: 'scale(0.3)', opacity: 1 }, { transform: 'scale(2.4)', opacity: 0 }], { duration: 600, easing: 'ease-out', fill: 'forwards' });
-    purple.animate([{ opacity: 1, transform: `translate(${tx}px, ${ty}px) scale(1.3)` }, { opacity: 0, transform: `translate(${tx}px, ${ty}px) scale(2)` }], { duration: 350, fill: 'forwards' });
-    beam.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' });
-    wrap.classList.add('shake');
-    await wait(450);
-  } finally {
-    gojoCell.classList.remove('charging');
-    wrap.classList.remove('shake');
-    fx.remove();
-  }
-}
-
-// Gojo: choose between a normal move and Hollow Purple.
-function renderAbility(state) {
-  const piece = selected === null ? null : state.board[selected];
-  const show = !animating && !view.status.over && state.turn === myColor() && piece && piece.t === 'j' && piece.c === myColor();
-  el.ability.classList.toggle('hidden', !show);
-  if (!show) return;
-  const moves = state.gojo[myColor()];
-  if (moves < 2) {
-    el.ability.innerHTML = `<p class="muted small" style="margin:0">Hollow Purple charging: Gojo has made ${moves}/2 moves.</p>`;
-    return;
-  }
-  el.ability.innerHTML = `<div class="row">
-      <button class="mv ${hpMode ? '' : 'active'}" data-mode="move">Move (1 square)</button>
-      <button class="hp ${hpMode ? 'active' : ''}" data-mode="hp">🔴 Hollow Purple 🔵</button>
-    </div>
-    <p class="muted small">${hpMode ? 'Tap a target to aim (the line to destroy is shown), tap it again to fire.' : 'Choose Hollow Purple to fire along a line instead of a normal move.'}</p>`;
-  el.ability.querySelectorAll('button').forEach((btn) => btn.addEventListener('click', () => {
-    hpMode = btn.dataset.mode === 'hp';
-    hpAim = null;
-    renderGame();
-  }));
 }
 
 function gameStatusText(status, state, opponentConnected) {
@@ -1344,7 +1019,6 @@ function addCoord(cell, kind, text) {
 }
 
 function onSquareClick(sq) {
-  if (animating) return;
   if (!view || view.phase !== 'playing' || view.status.over) return;
   const piece = view.state.board[sq];
   if (piece) infoType = piece.t;
@@ -1354,29 +1028,15 @@ function onSquareClick(sq) {
     return;
   }
   if (selected !== null) {
-    const options = legalMoves(view.state).filter((m) => m.from === selected && m.to === sq && Boolean(m.hp) === hpMode);
-    if (options.length > 0 && hpMode) {
-      // Hollow Purple: first tap aims, second tap on the same square fires.
-      if (hpAim !== sq) {
-        hpAim = sq;
-        renderGame();
-        return;
-      }
-      send({ type: 'move', from: selected, to: sq, hp: true });
-      hpAim = null;
-      hpMode = false;
-      return;
-    }
+    const options = legalMoves(view.state).filter((m) => m.from === selected && m.to === sq);
     if (options.length === 1 && !options[0].promo) {
-      send({ type: 'move', from: selected, to: sq, tele: Boolean(options[0].tele), hp: false });
+      send({ type: 'move', from: selected, to: sq, tele: Boolean(options[0].tele), hp: Boolean(options[0].hp) });
     } else if (options.length > 0) {
       showChooser(options);
     }
     if (options.length > 0) return;
   }
   selected = piece && piece.c === myColor() && selected !== sq ? sq : null;
-  hpMode = false;
-  hpAim = null;
   renderGame();
 }
 
@@ -1391,10 +1051,10 @@ function showChooser(options) {
       btn.title = PIECE_NAMES[move.promo];
       btn.setAttribute('aria-label', `Promote to ${PIECE_NAMES[move.promo]}`);
     } else {
-      btn.textContent = move.tele ? 'Teleport' : 'Move';
+      btn.textContent = move.hp ? 'Hollow Purple' : move.tele ? 'Teleport' : 'Move';
     }
     btn.addEventListener('click', () => {
-      send({ type: 'move', from: move.from, to: move.to, promo: move.promo, tele: Boolean(move.tele), hp: false });
+      send({ type: 'move', from: move.from, to: move.to, promo: move.promo, tele: Boolean(move.tele), hp: Boolean(move.hp) });
       el.promo.classList.add('hidden');
     });
     el.promoChoices.appendChild(btn);

@@ -32,7 +32,7 @@ export const PIECE_INFO = {
   c: { move: 'Moves like a Rook and a Knight combined.', ability: null },
   e: { move: 'Moves like a Knight, or 1 square up, down, left or right.', ability: null },
   a: { move: 'Moves 1 or 2 squares up, down, left or right to empty squares. Can also shoot an enemy exactly 2 squares away in a straight line without moving.', ability: null },
-  j: { move: 'Moves 1 square in any direction, to an empty square or capturing an enemy.', ability: 'After Gojo makes 2 moves, each turn you choose: a normal move (1 square) or the Hollow Purple ability. Hollow Purple: red and blue orbs merge and fire along any queen line; Gojo lands on the target square and destroys every piece on that line, including his own. It cannot destroy a King and can be used any number of times.' },
+  j: { move: 'Moves 1 square in any direction, to an empty square or capturing an enemy.', ability: 'After Gojo makes 2 moves, he can use Hollow Purple: he moves like a Queen along any line and destroys every piece on that line, including his own and the piece on the square he lands on. Hollow Purple cannot destroy a King. It can be used any number of times.' },
   t: { move: 'Slides any number of squares diagonally, like a Bishop.', ability: 'Once per game, instead of moving, it can teleport to any empty square.' },
 };
 
@@ -422,7 +422,7 @@ export function applyMove(st, m) {
     ep,
     halfmove: resetsHalfmove ? 0 : st.halfmove + 1,
     fullmove: st.turn === 'b' ? st.fullmove + 1 : st.fullmove,
-    last: { from: m.from, to: m.to, promo: m.promo || null, hp: Boolean(m.hp) },
+    last: { from: m.from, to: m.to, promo: m.promo || null },
     teleported,
     gojo,
   };
