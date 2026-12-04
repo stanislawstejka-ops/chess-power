@@ -19,7 +19,7 @@ Full chess rules are included: check/checkmate, stalemate, castling, en passant,
 - **Chancellor (Ch):** moves like a Rook and a Knight.
 - **Ranger (Ra):** moves like a Knight, or 1 square orthogonally.
 - **Catapult (Ca):** moves 1–2 squares orthogonally; can shoot an enemy exactly 2 squares away in a straight line without moving.
-- **Gojo (Go):** moves 1 square in any direction, capturing enemies. After Gojo makes 2 moves, he can use Hollow Purple: he moves like a Queen along any line and destroys every piece on that line, including his own and the piece on his landing square. Hollow Purple cannot destroy a King and can be used any number of times.
+- **Gojo (Go):** moves 1 square in any direction, capturing enemies. After Gojo makes 2 moves, each turn you choose either a normal move or the **Hollow Purple** ability (toggle under the board). Hollow Purple plays a red + blue → purple animation, then fires along any queen line: Gojo lands on the target square and destroys every piece on that line, including his own. Tap a target to aim (the line is highlighted), tap again to fire. It cannot destroy a King and can be used any number of times.
 - **Teleporter (Te):** moves like a Bishop; once per game it can teleport to any empty square instead.
 
 
