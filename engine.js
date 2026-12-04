@@ -11,9 +11,10 @@
 //   e Ranger     – moves like a Knight, or 1 square orthogonally.
 //   a Catapult   – moves 1–2 squares orthogonally (empty squares); can also shoot an enemy exactly 2 squares
 //                  away in a straight line without moving.
-//   j Gojo       – moves 1 square in any direction (capturing enemies). After Gojo makes 2 moves, he can use
-//                  Hollow Purple: he moves like a Queen along any line and destroys every piece on that line,
-//                  including his own and the piece on the destination. Hollow Purple cannot destroy a King.
+//   j Gojo       – moves 1 square in any direction (capturing enemies). Max one per army. After Gojo makes 2 moves,
+//                  each turn he can use Hollow Purple instead of moving: he stays where he is and fires along any
+//                  queen line, destroying every piece on that line up to the target square, including his own.
+//                  Hollow Purple cannot destroy a King.
 //   t Teleporter – moves like a Bishop; once per game it can teleport to any empty square instead.
 
 export const PIECE_NAMES = {
@@ -32,14 +33,15 @@ export const PIECE_INFO = {
   c: { move: 'Moves like a Rook and a Knight combined.', ability: null },
   e: { move: 'Moves like a Knight, or 1 square up, down, left or right.', ability: null },
   a: { move: 'Moves 1 or 2 squares up, down, left or right to empty squares. Can also shoot an enemy exactly 2 squares away in a straight line without moving.', ability: null },
-  j: { move: 'Moves 1 square in any direction, to an empty square or capturing an enemy.', ability: 'After Gojo makes 2 moves, each turn you choose: a normal move (1 square) or the Hollow Purple ability. Hollow Purple: red and blue orbs merge and fire along any queen line; Gojo lands on the target square and destroys every piece on that line, including his own. It cannot destroy a King and can be used any number of times.' },
+  j: { move: 'Moves 1 square in any direction, to an empty square or capturing an enemy.', ability: 'Max one Gojo per army. After Gojo makes 2 moves, each turn you choose: a normal move (1 square) or the Hollow Purple ability. Hollow Purple: red and blue orbs merge in front of Gojo and fire along any queen line; Gojo stays where he is and every piece on the line up to the target square is destroyed, including your own. It cannot destroy a King and can be used any number of times.' },
   t: { move: 'Slides any number of squares diagonally, like a Bishop.', ability: 'Once per game, instead of moving, it can teleport to any empty square.' },
 };
 
-export const COSTS = { p: 0.5, n: 2, b: 2, r: 2, q: 4, k: 0, h: 3, c: 5, e: 4, a: 4, j: 2, t: 4 };
+export const COSTS = { p: 0.5, n: 2, b: 2, r: 2, q: 4, k: 0, h: 3, c: 5, e: 4, a: 4, j: 5, t: 4 };
 export const BUDGET = 30;
 export const MAX_PIECES = 16;
 export const MAX_PAWNS = 8;
+export const MAX_GOJO = 1;
 export const DEFAULT_ARMY = ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p', 'n', 'n', 'b', 'b', 'r', 'r', 'q'];
 
 const PROMOTION_TYPES = ['q', 'r', 'b', 'n'];
@@ -68,6 +70,7 @@ export function validateArmy(army) {
   if (armyCost(army) > BUDGET) return `Over the ${BUDGET}-point budget`;
   if (army.filter((t) => t === 'q').length !== 1) return 'You need exactly one Queen';
   if (army.filter((t) => t === 'p').length > MAX_PAWNS) return `Max ${MAX_PAWNS} pawns`;
+  if (army.filter((t) => t === 'j').length > MAX_GOJO) return 'Only one Gojo per army';
   return null;
 }
 
@@ -299,11 +302,13 @@ function pseudoMoves(st, color) {
         for (const [dr, df] of [...BISHOP_D, ...ROOK_D]) {
           let nr = r + dr;
           let nf = f + df;
+          let hit = false; // only lines that destroy at least one piece are useful targets
           while (inside(nr, nf)) {
             const to = nr * 8 + nf;
             // Hollow Purple cannot destroy a King, so the line ends before one.
             if (board[to] && board[to].t === 'k') break;
-            moves.push({ from, to, hp: true });
+            if (board[to]) hit = true;
+            if (hit) moves.push({ from, to, hp: true });
             nr += dr;
             nf += df;
           }
@@ -364,14 +369,12 @@ export function applyMove(st, m) {
   const teleported = { ...st.teleported };
 
   if (m.hp) {
-    // Hollow Purple: Gojo travels along the line and destroys every piece on it, up to and including the landing square.
+    // Hollow Purple: Gojo stays on his square; every piece on the line up to and including the target square is destroyed.
     const step = Math.sign(rowOf(m.to) - rowOf(m.from)) * 8 + Math.sign(colOf(m.to) - colOf(m.from));
-    board[m.from] = null;
     for (let s = m.from + step; ; s += step) {
       board[s] = null;
       if (s === m.to) break;
     }
-    board[m.to] = p;
   } else if (m.shot) {
     // Catapult shot: the target is removed, the Catapult stays on its square.
     board[m.to] = null;

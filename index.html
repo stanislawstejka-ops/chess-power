@@ -156,12 +156,15 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   opacity: 0.9;
 }
 
-/* Piece picker strip (scroll sideways). Drag cards onto your board, or drag board pieces here to remove them. */
+/* Piece picker strip (vertical list, scrolls up/down). Drag cards onto your board, or drag board pieces here to remove them. */
 .strip {
   display: flex;
+  flex-direction: column;
   gap: 8px;
-  overflow-x: auto;
-  padding: 8px 4px 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  max-height: 420px;
+  padding: 8px;
   margin: 8px 0;
   border-radius: 8px;
   background: #15110e;
@@ -169,27 +172,25 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
 }
 .card {
   position: relative;
-  flex: 0 0 96px;
-  display: flex;
-  flex-direction: column;
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 44px 1fr auto auto auto;
   align-items: center;
-  gap: 2px;
-  padding: 8px 4px;
+  gap: 4px 10px;
+  padding: 8px 10px;
   border-radius: 8px;
   background: #e8dcc8;
   color: #1f1a16;
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
-  touch-action: none;
+  touch-action: pan-y;
 }
+.card.maxed { opacity: 0.55; }
 .card .glyph { width: 44px; height: 44px; }
-.card .name { font-weight: 700; font-size: 0.9rem; text-align: center; }
+.card .name { font-weight: 700; font-size: 0.9rem; text-align: left; }
 .card .pts { font-size: 0.8rem; }
 .card .badge {
-  position: absolute;
-  top: 4px;
-  right: 4px;
   min-width: 1.6em;
   padding: 1px 6px;
   border-radius: 999px;
@@ -201,7 +202,6 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
 }
 .card .minus {
   padding: 2px 10px;
-  margin-top: 2px;
   font-size: 1rem;
   background: #3d332c;
   color: var(--text);
@@ -774,20 +774,25 @@ function renderPanel(color) {
     html += `<p class="muted small">Tap an empty square to choose where new pieces go (it stays selected until you pick another). Drag a piece onto a square on your two rows. Drag a piece from your board onto the strip to remove it, or drag a card onto the board to add it. Pawns stay on the second row.</p>
       <button data-action="reset-layout">Reset layout</button>`;
   }
+  const oldStrip = panel.querySelector('.strip');
+  const scrollTop = oldStrip ? oldStrip.scrollTop : 0;
   panel.innerHTML = html;
+  const newStrip = panel.querySelector('.strip');
+  if (newStrip) newStrip.scrollTop = scrollTop;
 }
 
 // Scrollable strip of pieces. Drag or tap a card to add one; drag a board piece here to remove it.
 function pickerHtml(color, army) {
   const count = (t) => army.filter((x) => x === t).length;
   const seat = color === 'b' && view.seats.b.bot ? 'b' : myColor();
-  let html = `<p class="muted small">Scroll to choose ${view.seats[color].bot ? 'the bot\'s' : 'your'} pieces. Tap a card to add one, − to remove one. The King is always included for free.</p>
+  let html = `<p class="muted small">Scroll down the list to choose ${view.seats[color].bot ? 'the bot\'s' : 'your'} pieces. Tap a card to add one, − to remove one. The King is always included for free.</p>
     <div class="strip" data-strip="${seat}">`;
   for (const t of PICKABLE) {
-    html += `<div class="card" data-action="card" data-t="${t}" data-seat="${seat}">
+    const maxed = t === 'j' && count(t) >= 1;
+    html += `<div class="card${maxed ? ' maxed' : ''}" data-action="card" data-t="${t}" data-seat="${seat}">
       ${glyphHtml(color, t, 'glyph')}
       <span class="name">${PIECE_NAMES[t]}</span>
-      <span class="pts">points: ${fmt(COSTS[t])}</span>
+      <span class="pts">points: ${fmt(COSTS[t])}${t === 'j' ? ' · max 1' : ''}</span>
       <span class="badge">${count(t)}</span>
       <button class="minus" data-action="dec" data-t="${t}" data-seat="${seat}" aria-label="Remove ${PIECE_NAMES[t]}">−</button>
     </div>`;
@@ -881,6 +886,12 @@ window.addEventListener('pointermove', (event) => {
   const target = dropTargetAt(event.clientX, event.clientY);
   if (target && target.kind === 'strip') document.querySelector(`[data-strip="${myColor()}"]`)?.classList.add('drop');
   if (target && target.kind === 'cell') target.node.classList.add('drop');
+});
+
+window.addEventListener('pointercancel', () => {
+  if (drag && drag.ghost) drag.ghost.remove();
+  drag = null;
+  for (const c of document.querySelectorAll('.cell.drop, .strip.drop')) c.classList.remove('drop');
 });
 
 window.addEventListener('pointerup', (event) => {
@@ -1269,9 +1280,10 @@ async function runHollowPurpleFx(prevState, last) {
     const beamH = cell * 0.85;
     const beam = document.createElement('div');
     beam.className = 'beam';
-    beam.style.left = `${a.x}px`;
-    beam.style.top = `${a.y - beamH / 2}px`;
-    beam.style.width = `${dist}px`;
+    const beamLen = Math.max(dist - cell, cell * 0.4); // from the front of Gojo to the target
+    beam.style.left = `${front.x}px`;
+    beam.style.top = `${front.y - beamH / 2}px`;
+    beam.style.width = `${beamLen}px`;
     beam.style.height = `${beamH}px`;
     beam.style.opacity = '0';
     fx.insertBefore(beam, purple);
@@ -1297,14 +1309,7 @@ async function runHollowPurpleFx(prevState, last) {
     });
     await done(fly);
 
-    // Gojo himself is untouched: he dashes along the line to the landing square.
-    const gojoPiece = gojoCell.querySelector('.piece');
-    gojoCell.style.zIndex = '5';
-    const dash = gojoPiece ? gojoPiece.animate(
-      [{ transform: 'translate(0, 0)' }, { transform: `translate(${dx}px, ${dy}px)` }],
-      { duration: 260, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' },
-    ) : null;
-    if (dash) await done(dash);
+    // Gojo does not move at all: only the projectile travels.
 
     // 5. Impact.
     const boom = make('flash', b.x, b.y, cell * 3.6);
@@ -1317,7 +1322,6 @@ async function runHollowPurpleFx(prevState, last) {
     await wait(450);
   } finally {
     gojoCell.classList.remove('charging');
-    gojoCell.style.zIndex = '';
     wrap.classList.remove('shake');
     fx.remove();
   }
