@@ -301,11 +301,60 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   box-shadow: 0 0 12px #f97316;
   pointer-events: none;
 }
+.sq .upgraded-pawn { filter: drop-shadow(0 0 4px #22c55e); }
+.sq .possessed-piece { filter: drop-shadow(0 0 5px #a855f7); }
+.sq .giant-hulk {
+  position: absolute;
+  left: 5%;
+  top: 5%;
+  width: 190%;
+  height: 190%;
+  z-index: 3;
+  pointer-events: none;
+}
+.sq.target-hulk::after {
+  content: "H";
+  position: absolute;
+  inset: 9%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 4px solid #16a34a;
+  border-radius: 50%;
+  background: rgba(20, 83, 45, 0.6);
+  color: #fff;
+  font-weight: 900;
+  z-index: 4;
+  pointer-events: none;
+}
+.sq .shadow-mark {
+  width: 65%;
+  height: 65%;
+  border: 2px dashed #581c87;
+  border-radius: 50%;
+  background: rgba(88, 28, 135, 0.3);
+  pointer-events: none;
+}
+.sq.target-possess::after {
+  content: "D";
+  position: absolute;
+  inset: 9%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 4px solid #9333ea;
+  border-radius: 50%;
+  background: rgba(88, 28, 135, 0.55);
+  color: #fff;
+  font-weight: 900;
+  z-index: 4;
+  pointer-events: none;
+}
 .sq .hp-badge {
   position: absolute;
   right: 1px;
   bottom: 1px;
-  z-index: 2;
+  z-index: 4;
   min-width: 1.25em;
   padding: 1px 3px;
   border: 1px solid rgba(255, 255, 255, 0.75);
@@ -505,7 +554,7 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   </main>
 
   <script type="module">
-  import { legalMoves, PIECE_NAMES, PIECE_INFO, COSTS, BUDGET, rowOf, colOf, validateArmy, pieceReach, hasDid, maxHpFor } from '/engine.js';
+  import { legalMoves, PIECE_NAMES, PIECE_INFO, COSTS, BUDGET, rowOf, colOf, validateArmy, pieceReach, hasDid, maxHpFor, rootSquare } from '/engine.js';
 
 // One simple shape per piece type. Shapes are built from basic SVG primitives; colour comes from the side.
 const ICON = {
@@ -522,19 +571,26 @@ const ICON = {
   j: '<path d="M8 38l3-7 9 3 9-3 3 7z"/><path d="M11 19v4c0 4 4 8 9 8s9-4 9-8v-4z"/><path d="M9 20C6 15 8 10 11 8L8 3l7 3 2-5 4 5 4-5 1 5 7-3-3 6c3 3 3 8 1 11z"/><rect x="9" y="16" width="22" height="5" rx="1.5" fill="currentColor"/><circle cx="33" cy="31" r="3.6" fill="#a855f7" stroke="#5b21b6" stroke-width="1.2"/>',
   t: '<circle cx="20" cy="20" r="15"/><circle cx="20" cy="20" r="6" fill="none"/>',
   d: '<defs><linearGradient id="__OIL_ID__-glass" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#fef3c7"/><stop offset=".35" stop-color="#d97706"/><stop offset=".72" stop-color="#92400e"/><stop offset="1" stop-color="#451a03"/></linearGradient><linearGradient id="__OIL_ID__-oil" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#facc15"/><stop offset="1" stop-color="#a16207"/></linearGradient></defs><path d="M16 4h8v6l3 3c2 2 3 4 3 7v12c0 3-2 5-5 5H15c-3 0-5-2-5-5V20c0-3 1-5 3-7l3-3z" fill="url(#__OIL_ID__-glass)" stroke="#422006" stroke-width="1.7"/><path d="M16 4h8v5h-8z" fill="#292524" stroke="#171717" stroke-width="1.4"/><path d="M18 2h4v3h-4z" fill="#57534e" stroke="#292524" stroke-width="1"/><path d="M12 21c4-2 12-2 16 0v9c-4-1-12-1-16 0z" fill="#fef3c7" stroke="#78350f" stroke-width="1"/><path d="M14 24h12M15 27h10" fill="none" stroke="#a16207" stroke-width="1.2"/><path d="M14 15c-1 2-1 3-1 5v9" fill="none" stroke="#fff7ed" stroke-opacity=".7" stroke-width="1.5"/><path d="M27 15c1 2 1 3 1 5" fill="none" stroke="#fef3c7" stroke-opacity=".55" stroke-width="1.2"/>',
+  m: '<path d="M11 13 7 3l8 6c3-2 7-2 10 0l8-6-4 10c3 3 4 6 4 10 0 7-6 13-13 13S7 30 7 23c0-4 1-7 4-10z" fill="#6b21a8"/><path d="m11 18 7 3-6 2zm18 0-7 3 6 2z" fill="#fef08a" stroke="#3b0764"/><path d="M14 27c4 3 8 3 12 0" fill="none" stroke="#f5d0fe"/>',
+  u: '<circle cx="20" cy="12" r="6"/><path d="M11 34l3-14h12l3 14z"/><circle cx="20" cy="27" r="2.5" fill="#22c55e" stroke="#166534" stroke-width="1"/>',
 };
-const PICKABLE = ['p', 'n', 'b', 'r', 'q', 'h', 'c', 'e', 'a', 'j', 't', 'd'];
+const HULK_FORMS = [
+  ICON.u,
+  '<circle cx="20" cy="11" r="7" fill="#4ade80"/><path d="M9 35l4-16h14l4 16z" fill="#22c55e"/><path d="M14 24h12" fill="none" stroke="__TEAM__"/>',
+  '<path d="M14 10c-1-5 2-8 6-8s7 3 6 8l3 2 6 2 3 8-4 3-3-5-1 7 4 9H6l4-9-1-7-3 5-4-3 3-8 6-2z" fill="#22a447" stroke="#14532d" stroke-width="1.5"/><path d="M13 17c2 2 5 2 7 0 2 2 5 2 7 0M14 22h12M15 27h10" fill="none" stroke="#14532d" stroke-width="1.4"/><path d="M16 7h3m2 0h3M17 11h6" fill="none" stroke="#052e16" stroke-width="1.4"/><path d="M8 32h24v4H8z" fill="__TEAM__" stroke="__TEAM__"/>',
+];
+const PICKABLE = ['p', 'n', 'b', 'r', 'q', 'h', 'c', 'e', 'a', 'j', 't', 'd', 'm', 'u'];
 const SESSION_KEY = 'chess.session';
 const COLOR_NAME = { w: 'White', b: 'Black' };
 
 let oilIconId = 0;
-function pieceSvg(color, t) {
+function pieceSvg(color, t, form = 0) {
   const fill = color === 'w' ? '#fffdf7' : '#2a2118';
   const stroke = color === 'w' ? '#2a2118' : '#fffdf7';
-  const icon = t === 'd' ? ICON.d.replaceAll('__OIL_ID__', `oil-${++oilIconId}`) : ICON[t];
+  const icon = t === 'd' ? ICON.d.replaceAll('__OIL_ID__', `oil-${++oilIconId}`) : t === 'u' ? HULK_FORMS[form].replaceAll('__TEAM__', fill) : ICON[t];
   return `<svg class="pc" viewBox="0 0 40 40" fill="${fill}" stroke="${stroke}" color="${stroke}" stroke-width="2" stroke-linejoin="round" aria-hidden="true">${icon}</svg>`;
 }
-const glyphHtml = (color, t, cls = '') => `<span class="${cls}">${pieceSvg(color, t)}</span>`;
+const glyphHtml = (color, t, cls = '', form = 0) => `<span class="${cls}">${pieceSvg(color, t, form)}</span>`;
 const hpBadgeHtml = (piece) => `<span class="hp-badge" title="${piece.hp}/${maxHpFor(piece.t)} HP" aria-label="${piece.hp} of ${maxHpFor(piece.t)} HP">${piece.hp}</span>`;
 const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
@@ -583,9 +639,11 @@ let reconnectTimer = null;
 let placeAnchor = null;     // lobby: chosen placement square; stays until you pick another one
 let hpMode = false;         // Gojo: Hollow Purple ability chosen instead of a normal move
 let jumpMode = false;       // Pawn: DID's JUMP ability chosen instead of a normal move
+let demonMode = false;
+let hulkMode = false;
 let hpAim = null;           // Gojo: square currently aimed at (second tap fires)
 let animating = false;      // Hollow Purple animation in progress (board input locked)
-let pendingView = null;     // server view that arrived while animating
+const pendingViews = [];
 
 const myColor = () => view.color;
 const opponentOf = (c) => (c === 'w' ? 'b' : 'w');
@@ -630,6 +688,8 @@ function commitView(msg) {
     selected = null;
     hpMode = false;
     jumpMode = false;
+    demonMode = false;
+    hulkMode = false;
     hpAim = null;
   }
   render();
@@ -638,16 +698,25 @@ function commitView(msg) {
 // Ability attacks animate on the previous board before the new server state is shown.
 function applyView(msg) {
   if (animating) {
-    pendingView = msg;
+    pendingViews.push(msg);
     return;
   }
   const prev = view;
   const last = msg.state?.last;
   const isMove = prev && prev.phase === 'playing' && msg.phase === 'playing' && prev.code === msg.code
-    && last && prev.state.turn !== msg.state.turn;
+    && last && msg.state.sequence === (prev.state.sequence ?? 0) + 1;
   if (isMove && last.hp) playHollowPurple(prev.state, msg);
   else if (isMove && (last.jump || last.shot)) playDamageAttack(prev.state, msg);
-  else commitView(msg);
+  else if (isMove && (last.possess || last.leave)) playPossession(prev.state, msg);
+  else if (isMove && last.effects?.length) playHulkEffects(prev.state, msg);
+  else {
+    commitView(msg);
+    drainViews();
+  }
+}
+
+function drainViews() {
+  if (pendingViews.length) applyView(pendingViews.shift());
 }
 
 function handleServerMessage(msg) {
@@ -1156,7 +1225,9 @@ function renderGame(stateOverride = null) {
   const flip = me === 'b';
   const legal = animating ? [] : legalMoves(state);
   const targets = selected === null ? [] : legal.filter((m) => m.from === selected
-    && Boolean(m.hp) === hpMode && Boolean(m.jump) === jumpMode);
+    && Boolean(m.hp) === hpMode && Boolean(m.jump) === jumpMode
+    && Boolean(m.possess) === demonMode && !m.leave
+    && Boolean(m.hulkJump || m.hulkSmash) === hulkMode);
   const targetSquares = new Map(targets.map((m) => [m.to, m]));
   const aimPath = hpMode && hpAim !== null && selected !== null && targetSquares.has(hpAim)
     ? new Set(lineSquares(selected, hpAim)) : new Set();
@@ -1166,21 +1237,32 @@ function renderGame(stateOverride = null) {
   el.board.innerHTML = '';
   for (let d = 0; d < 64; d++) {
     const sq = flip ? 63 - d : d;
-    const piece = state.board[sq];
+    const raw = state.board[sq];
+    const root = rootSquare(state.board, sq);
+    const piece = state.board[root];
     const cell = document.createElement('div');
     cell.className = `sq ${(rowOf(sq) + colOf(sq)) % 2 === 0 ? 'light' : 'dark'}`;
     if (state.last && (state.last.from === sq || state.last.to === sq)) cell.classList.add('last');
-    if (sq === selected) cell.classList.add('selected');
+    if (root === selected) cell.classList.add('selected');
     if (sq === kingInCheck) cell.classList.add('check');
-    if (targetSquares.has(sq)) {
-      cell.classList.add(hpMode
+    if (targetSquares.has(demonMode ? root : sq)) {
+      cell.classList.add(demonMode ? 'target-possess' : hulkMode ? 'target-hulk' : hpMode
         ? (piece ? 'capture-hp' : 'target-hp')
         : jumpMode ? (piece ? 'capture-jump' : 'target-jump') : (piece ? 'capture' : 'target'));
     }
     if (aimPath.has(sq)) cell.classList.add('hp-path');
     if (hpMode && sq === hpAim) cell.classList.add('hp-aim');
 
-    if (piece) cell.innerHTML = `${glyphHtml(piece.c, piece.t, 'piece')}${hpBadgeHtml(piece)}`;
+    if (piece?.t === 'x') {
+      cell.innerHTML = '<span class="shadow-mark" title="Demon return square"></span>';
+    } else if (piece) {
+      const upgraded = piece.t === 'p' && !piece.demon && hasDid(state.board, piece.c);
+      const giant = piece.t === 'u' && piece.form === 2;
+      const draw = !giant || sq === (flip ? root + 9 : root);
+      if (draw && (raw.t !== 'v' || giant)) {
+        cell.innerHTML = `${glyphHtml(piece.c, piece.t, `piece${giant ? ' giant-hulk' : ''}${upgraded ? ' upgraded-pawn' : ''}${piece.demon ? ' possessed-piece' : ''}`, piece.form || 0)}${hpBadgeHtml(piece)}`;
+      }
+    }
     if (d % 8 === 0) addCoord(cell, 'rank', String(8 - rowOf(sq)));
     if (Math.floor(d / 8) === 7) addCoord(cell, 'file', 'abcdefgh'[colOf(sq)]);
 
@@ -1204,6 +1286,172 @@ function renderGame(stateOverride = null) {
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const done = (anim) => anim.finished.catch(() => {});
 
+async function playHulkEffects(prevState, msg) {
+  animating = true;
+  selected = null;
+  hpMode = false;
+  jumpMode = false;
+  demonMode = false;
+  hulkMode = false;
+  renderGame(prevState);
+  try {
+    await runHulkEffects(prevState, msg.state.last);
+  } catch (err) {
+    console.error(err);
+  } finally {
+    animating = false;
+    commitView(msg);
+    drainViews();
+  }
+}
+
+async function runHulkEffects(prevState, last) {
+  if (!last.effects?.length) return;
+  const wrap = el.board.parentElement;
+  const bounds = wrap.getBoundingClientRect();
+  const flip = view.color === 'b';
+  const cellOf = (sq) => el.board.children[flip ? 63 - sq : sq];
+  const centre = (sq) => {
+    const r = cellOf(sq).getBoundingClientRect();
+    return { x: r.left + r.width / 2 - bounds.left, y: r.top + r.height / 2 - bounds.top, size: r.width };
+  };
+  const graphicOf = (sq) => {
+    const root = rootSquare(prevState.board, sq);
+    const piece = prevState.board[root];
+    const display = piece?.t === 'u' && piece.form === 2 && flip ? root + 9 : root;
+    return cellOf(display)?.querySelector('.piece');
+  };
+  const fx = document.createElement('div');
+  fx.className = 'fx';
+  wrap.appendChild(fx);
+  const hidden = new Set();
+  const clone = (graphic) => {
+    if (!graphic) return null;
+    const r = graphic.getBoundingClientRect();
+    const copy = graphic.cloneNode(true);
+    Object.assign(copy.style, {
+      position: 'absolute', left: `${r.left - bounds.left}px`, top: `${r.top - bounds.top}px`,
+      width: `${r.width}px`, height: `${r.height}px`, visibility: 'visible',
+    });
+    hidden.add(graphic);
+    graphic.style.visibility = 'hidden';
+    fx.appendChild(copy);
+    return copy;
+  };
+  try {
+    const jump = last.effects.find((effect) => effect.type === 'hulkJump');
+    const smash = last.effects.find((effect) => effect.type === 'smash');
+    if (jump) {
+      const source = clone(graphicOf(jump.from));
+      if (source) {
+        const from = centre(jump.from);
+        const to = centre(jump.to);
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        await done(source.animate([
+          { transform: 'translate(0,0) scale(1)' },
+          { transform: `translate(${dx / 2}px,${dy / 2 - from.size}px) scale(1.12)`, offset: 0.5 },
+          { transform: `translate(${dx}px,${dy}px) scale(1)` },
+        ], { duration: 720, easing: 'ease-in-out', fill: 'forwards' }));
+      }
+    } else if (smash) {
+      const target = clone(graphicOf(smash.to));
+      if (target) {
+        const from = centre(smash.to);
+        const hulk = centre(smash.from);
+        const dx = hulk.x - from.x;
+        const dy = hulk.y - from.y;
+        await done(target.animate([
+          { transform: 'translate(0,0)' },
+          { transform: `translate(${dx - from.size}px,${dy}px)` },
+          { transform: `translate(${dx + from.size}px,${dy}px)` },
+          { transform: `translate(${dx - from.size}px,${dy}px)` },
+          { transform: `translate(${dx + from.size}px,${dy}px)` },
+          { transform: `translate(${dx - from.size}px,${dy}px)` },
+          { transform: `translate(${dx + from.size}px,${dy}px)` },
+          { transform: `translate(${dx}px,${dy}px) scale(0)`, opacity: 0 },
+        ], { duration: 1100, easing: 'ease-in-out', fill: 'forwards' }));
+      }
+    }
+
+    const animations = [];
+    for (const effect of last.effects) {
+      if (effect.type === 'push') {
+        const pushed = clone(graphicOf(effect.from));
+        if (!pushed) continue;
+        const from = centre(effect.from);
+        const to = centre(effect.to);
+        animations.push(done(pushed.animate([
+          { transform: 'translate(0,0)' },
+          { transform: `translate(${to.x - from.x}px,${to.y - from.y}px)` },
+        ], { duration: 460, easing: 'ease-out', fill: 'forwards' })));
+      } else if (['damage', 'destroy', 'evolve'].includes(effect.type)) {
+        const point = centre(effect.square);
+        const marker = document.createElement('div');
+        marker.className = 'hit-impact';
+        marker.style.background = effect.type === 'evolve'
+          ? 'radial-gradient(circle, #dcfce7, #22c55e 40%, transparent 72%)' : '';
+        marker.style.width = `${point.size * 1.5}px`;
+        marker.style.height = `${point.size * 1.5}px`;
+        marker.style.left = `${point.x - point.size * 0.75}px`;
+        marker.style.top = `${point.y - point.size * 0.75}px`;
+        fx.appendChild(marker);
+        animations.push(done(marker.animate([
+          { transform: 'scale(0.3)', opacity: 1 },
+          { transform: 'scale(1.3)', opacity: 0 },
+        ], { duration: 500, easing: 'ease-out' })));
+      }
+    }
+    await Promise.all(animations);
+  } finally {
+    for (const graphic of hidden) graphic.style.removeProperty('visibility');
+    fx.remove();
+  }
+}
+
+async function playPossession(prevState, msg) {
+  animating = true;
+  selected = null;
+  demonMode = false;
+  hpMode = false;
+  jumpMode = false;
+  renderGame(prevState);
+  const wrap = el.board.parentElement;
+  const bounds = wrap.getBoundingClientRect();
+  const flip = view.color === 'b';
+  const centre = (sq) => {
+    const r = el.board.children[flip ? 63 - sq : sq].getBoundingClientRect();
+    return { x: r.left + r.width / 2 - bounds.left, y: r.top + r.height / 2 - bounds.top, size: r.width };
+  };
+  const from = centre(msg.state.last.from);
+  const to = centre(msg.state.last.to);
+  const fx = document.createElement('div');
+  fx.className = 'fx';
+  const ghost = document.createElement('div');
+  ghost.innerHTML = pieceSvg(prevState.board[msg.state.last.from].c, 'm');
+  ghost.style.width = `${from.size * 0.75}px`;
+  ghost.style.height = `${from.size * 0.75}px`;
+  ghost.style.left = `${from.x - from.size * 0.375}px`;
+  ghost.style.top = `${from.y - from.size * 0.375}px`;
+  ghost.style.filter = 'drop-shadow(0 0 10px #c084fc)';
+  fx.appendChild(ghost);
+  wrap.appendChild(fx);
+  try {
+    await done(ghost.animate([
+      { transform: 'translate(0,0) scale(1)', opacity: 0.9 },
+      { transform: `translate(${to.x - from.x}px,${to.y - from.y}px) scale(1.25)`, opacity: 0.45 },
+    ], { duration: 600, easing: 'ease-in-out' }));
+    await runHulkEffects(prevState, msg.state.last);
+  } catch (err) {
+    console.error(err);
+  } finally {
+    fx.remove();
+    animating = false;
+    commitView(msg);
+    drainViews();
+  }
+}
+
 async function playHollowPurple(prevState, msg) {
   animating = true;
   selected = null;
@@ -1212,16 +1460,13 @@ async function playHollowPurple(prevState, msg) {
   renderGame(prevState);
   try {
     await runHollowPurpleFx(prevState, msg.state.last);
+    await runHulkEffects(prevState, msg.state.last);
   } catch (err) {
     console.error(err);
   }
   animating = false;
   commitView(msg);
-  if (pendingView) {
-    const next = pendingView;
-    pendingView = null;
-    applyView(next);
-  }
+  drainViews();
 }
 
 async function playDamageAttack(prevState, msg) {
@@ -1249,7 +1494,10 @@ async function playDamageAttack(prevState, msg) {
   fx.className = 'fx';
   wrap.appendChild(fx);
   const sourceGraphic = cellOf(last.from).querySelector('.piece');
-  const targetGraphic = cellOf(last.to).querySelector('.piece');
+  const targetRoot = rootSquare(prevState.board, last.to);
+  const target = prevState.board[targetRoot];
+  const targetDisplay = target?.t === 'u' && target.form === 2 && flip ? targetRoot + 9 : targetRoot;
+  const targetGraphic = cellOf(targetDisplay).querySelector('.piece');
 
   try {
     let attackAnimation;
@@ -1297,14 +1545,15 @@ async function playDamageAttack(prevState, msg) {
       [{ transform: 'scale(0.25)', opacity: 1 }, { transform: 'scale(1.25)', opacity: 0 }],
       { duration: 380, easing: 'ease-out' },
     );
-    const hit = targetGraphic.animate([
+    const hit = targetGraphic?.animate([
       { transform: 'scale(1)', filter: 'none' },
       { transform: 'scale(1.28)', filter: 'brightness(2.5) drop-shadow(0 0 8px #fb923c)', offset: 0.35 },
       { transform: 'scale(0.88)', filter: 'brightness(1.7) drop-shadow(0 0 5px #ea580c)', offset: 0.7 },
       { transform: 'scale(1)', filter: 'none' },
     ], { duration: 420, easing: 'ease-out' });
     wrap.classList.add('shake');
-    await Promise.all([done(attackAnimation), done(flash), done(hit)]);
+    await Promise.all([done(attackAnimation), done(flash), ...(hit ? [done(hit)] : [])]);
+    await runHulkEffects(prevState, last);
   } catch (err) {
     console.error(err);
   } finally {
@@ -1313,11 +1562,7 @@ async function playDamageAttack(prevState, msg) {
     fx.remove();
     animating = false;
     commitView(msg);
-    if (pendingView) {
-      const next = pendingView;
-      pendingView = null;
-      applyView(next);
-    }
+    drainViews();
   }
 }
 
@@ -1499,26 +1744,70 @@ function renderAbility(state) {
   const piece = selected === null ? null : state.board[selected];
   const canAct = !animating && !view.status.over && state.turn === myColor() && piece && piece.c === myColor();
   const showGojo = canAct && piece.t === 'j';
-  const showJump = canAct && piece.t === 'p' && hasDid(state.board, myColor());
-  el.ability.classList.toggle('hidden', !showGojo && !showJump);
-  if (!showGojo && !showJump) return;
+  const showJump = canAct && piece.t === 'p' && !piece.demon && hasDid(state.board, myColor());
+  const showDemon = canAct && (piece.t === 'm' || piece.demon);
+  const showHulk = canAct && piece.t === 'u';
+  el.ability.classList.toggle('hidden', !showGojo && !showJump && !showDemon && !showHulk);
+  if (!showGojo && !showJump && !showDemon && !showHulk) return;
+  const addDemonControls = () => {
+    if (!showDemon) return;
+    el.ability.insertAdjacentHTML('beforeend', `<div class="row">
+      <button data-demon="possess" class="${demonMode ? 'active' : ''}">${piece.demon ? 'Switch possession' : 'Possess enemy'}</button>
+      ${piece.demon ? '<button data-demon="leave">Leave possession</button>' : ''}
+    </div><p class="muted small">${demonMode ? 'Choose a highlighted enemy piece. Possession uses your turn.' : 'Enter, leave, or switch possession using one turn.'}</p>`);
+    el.ability.querySelector('[data-demon="possess"]').addEventListener('click', () => {
+      demonMode = !demonMode;
+      hpMode = false;
+      jumpMode = false;
+      hulkMode = false;
+      hpAim = null;
+      renderGame();
+    });
+    el.ability.querySelector('[data-demon="leave"]')?.addEventListener('click', () => {
+      send({ type: 'move', from: selected, to: piece.demon.origin, leave: true });
+    });
+  };
   if (showGojo) {
-    const moves = state.gojo[myColor()];
+    const moves = piece.demon ? piece.demon.gojo : state.gojo[myColor()];
     if (moves < 2) {
       el.ability.innerHTML = `<p class="muted small" style="margin:0">Hollow Purple charging: Gojo has made ${moves}/2 moves.</p>`;
+      addDemonControls();
       return;
     }
     el.ability.innerHTML = `<div class="row">
-        <button class="mv ${hpMode ? '' : 'active'}" data-mode="move">Move (1 square)</button>
+        <button class="mv ${hpMode ? '' : 'active'}" data-mode="move">${piece.demon ? 'Pawn-like move' : 'Move (1 square)'}</button>
         <button class="hp ${hpMode ? 'active' : ''}" data-mode="hp">🔴 Hollow Purple 🔵</button>
       </div>
       <p class="muted small">${hpMode ? 'Tap a target to aim (the line to destroy is shown), tap it again to fire.' : 'Choose Hollow Purple to fire along a line instead of a normal move.'}</p>`;
     el.ability.querySelectorAll('button').forEach((btn) => btn.addEventListener('click', () => {
       hpMode = btn.dataset.mode === 'hp';
       jumpMode = false;
+      demonMode = false;
+      hulkMode = false;
       hpAim = null;
       renderGame();
     }));
+    addDemonControls();
+    return;
+  }
+  if (showHulk) {
+    el.ability.innerHTML = `<p class="muted small">Hulk form ${piece.form} · ${Math.min(piece.losses, 4)}/4 allied losses</p>
+      ${piece.form === 2 ? `<div class="row"><button class="mv ${!hulkMode && !demonMode ? 'active' : ''}" data-hulk="move">Move</button>
+      <button class="${hulkMode ? 'active' : ''}" data-hulk="attack">Hulk attack</button></div>
+      <p class="muted small">${hulkMode ? 'Choose a highlighted enemy: nearby targets are smashed; distant targets are jumped.' : 'Hulk attacks surrounding pieces after each action.'}</p>` : ''}`;
+    el.ability.querySelectorAll('[data-hulk]').forEach((btn) => btn.addEventListener('click', () => {
+      hulkMode = btn.dataset.hulk === 'attack';
+      demonMode = false;
+      hpMode = false;
+      jumpMode = false;
+      renderGame();
+    }));
+    addDemonControls();
+    return;
+  }
+  if (!showJump) {
+    el.ability.innerHTML = '';
+    addDemonControls();
     return;
   }
   const turnsLeft = Math.max(0, (piece.jumpReadyAt ?? 0) - (state.turnCount?.[piece.c] ?? 0));
@@ -1526,10 +1815,12 @@ function renderAbility(state) {
       <button class="jump ${jumpMode ? 'active' : ''}" data-mode="jump" ${turnsLeft ? 'disabled' : ''}>JUMP${turnsLeft ? ` · ${turnsLeft} turn${turnsLeft === 1 ? '' : 's'} to recharge` : ''}</button>
       <button class="mv ${jumpMode ? '' : 'active'}" data-mode="move">Normal move</button>
     </div>
-    <p class="muted small">${jumpMode ? 'Choose a highlighted enemy. The pawn strikes, then returns to its square.' : 'DID grants each Pawn JUMP while it remains alive. Each Pawn recharges independently after skipping one of its turns.'}</p>`;
+    <p class="muted small">${jumpMode ? 'Choose a highlighted enemy Pawn. Your Pawn strikes, then returns to its square.' : 'DID upgrades your Pawns while it remains alive. Each Pawn waits two of your turns after using JUMP.'}</p>`;
   el.ability.querySelectorAll('button').forEach((btn) => btn.addEventListener('click', () => {
     jumpMode = btn.dataset.mode === 'jump';
     hpMode = false;
+    demonMode = false;
+    hulkMode = false;
     hpAim = null;
     renderGame();
   }));
@@ -1544,6 +1835,10 @@ function gameStatusText(status, state, opponentConnected) {
     if (status.result === 'resign') return `${COLOR_NAME[status.winner]} wins by resignation.`;
   }
   if (!opponentConnected) return `You are ${me}. Opponent disconnected – waiting for them to return…`;
+  if (state.bonusTurn) {
+    const king = state.bonusTurn.requireKing ? ' One action must move the King.' : '';
+    return `${COLOR_NAME[state.turn]} has ${state.bonusTurn.remaining} bonus action${state.bonusTurn.remaining === 1 ? '' : 's'} left.${king}`;
+  }
   if (state.turn === myColor()) return `You are ${me}. ${status.check ? 'Your turn – you are in check!' : 'Your turn'}`;
   return `You are ${me}. ${COLOR_NAME[state.turn]} to move${status.check ? ' (check)' : ''}`;
 }
@@ -1558,16 +1853,29 @@ function addCoord(cell, kind, text) {
 function onSquareClick(sq) {
   if (animating) return;
   if (!view || view.phase !== 'playing' || view.status.over) return;
-  const piece = view.state.board[sq];
-  if (piece) infoType = piece.t;
+  const root = rootSquare(view.state.board, sq);
+  const piece = view.state.board[root];
+  const actionSquare = demonMode ? root : sq;
+  if (piece && piece.t !== 'x') infoType = piece.t;
   if (view.state.turn !== myColor()) {
     if (piece) renderGame();
     else showGameAlert('Please wait – it is not your turn.');
     return;
   }
   if (selected !== null) {
-    const options = legalMoves(view.state).filter((m) => m.from === selected && m.to === sq
-      && Boolean(m.hp) === hpMode && Boolean(m.jump) === jumpMode);
+    const options = legalMoves(view.state).filter((m) => m.from === selected && m.to === actionSquare
+      && Boolean(m.hp) === hpMode && Boolean(m.jump) === jumpMode
+      && Boolean(m.possess) === demonMode && !m.leave
+      && Boolean(m.hulkJump || m.hulkSmash) === hulkMode);
+    if (options.some((move) => move.hulkJump || move.hulkSmash)) {
+      const move = options.find((option) => option.hulkJump || option.hulkSmash);
+      send({ type: 'move', from: selected, to: sq, hulkAction: move.hulkJump ? 'jump' : 'smash' });
+      return;
+    }
+    if (options.some((move) => move.possess)) {
+      send({ type: 'move', from: selected, to: actionSquare, possess: true });
+      return;
+    }
     if (options.length > 0 && hpMode) {
       // Hollow Purple: first tap aims, second tap on the same square fires.
       if (hpAim !== sq) {
@@ -1593,9 +1901,11 @@ function onSquareClick(sq) {
     }
     if (options.length > 0) return;
   }
-  selected = piece && piece.c === myColor() && selected !== sq ? sq : null;
+  selected = piece && piece.t !== 'x' && piece.c === myColor() && selected !== root ? root : null;
   hpMode = false;
   jumpMode = false;
+  demonMode = false;
+  hulkMode = false;
   hpAim = null;
   renderGame();
 }
