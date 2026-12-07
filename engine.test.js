@@ -142,15 +142,17 @@ test('Demon possesses enemies, reserves its origin, and leaves after a turn', ()
   assert.equal(state.board[17].t, 'r');
   assert.ok(state.board[17].demon);
   state = applyMove(state, findLegalMove(state, 4, 5));
-  assert.equal(findLegalMove(state, 17, 16), null, 'possessed rook does not move like a rook');
-  assert.ok(findLegalMove(state, 17, 9), 'possessed rook moves like a pawn');
+  assert.ok(findLegalMove(state, 17, 16), 'possessed rook moves like a rook');
+  assert.equal(findLegalMove(state, 17, 10), null, 'possessed rook cannot move diagonally like a pawn');
   assert.equal(findLegalMove(state, 49, 48), null, 'reserved shadow cannot be occupied');
-  const leave = findLegalMove(state, 17, 48, undefined, false, false, false, false, true);
+  state = applyMove(state, findLegalMove(state, 17, 16));
+  state = applyMove(state, findLegalMove(state, 5, 4));
+  const leave = findLegalMove(state, 16, 48, undefined, false, false, false, false, true);
   assert.ok(leave);
   state = applyMove(state, leave);
   assert.equal(state.board[48].t, 'm');
-  assert.equal(state.board[17].c, 'b');
-  assert.equal(state.board[17].demon, undefined);
+  assert.equal(state.board[16].c, 'b');
+  assert.equal(state.board[16].demon, undefined);
   assert.equal(state.turn, 'b');
 });
 
@@ -188,7 +190,7 @@ test('switching possession restores the old host and does not copy DID passive',
   assert.equal(hasDid(state.board, 'b'), true);
 });
 
-test('Demon retains a possessed Catapult shot but moves like a Pawn', () => {
+test('Demon retains a possessed Catapult shot and movement', () => {
   let state = initialState({
     w: [[60, 'k'], [48, 'm']],
     b: [[4, 'k'], [17, 'a'], [1, 'r']],
@@ -196,12 +198,51 @@ test('Demon retains a possessed Catapult shot but moves like a Pawn', () => {
   state = applyMove(state, findLegalMove(state, 48, 17, undefined, false, false, false, true));
   state = applyMove(state, findLegalMove(state, 4, 5));
   assert.ok(findLegalMove(state, 17, 9));
-  assert.equal(findLegalMove(state, 17, 19), null);
+  assert.ok(findLegalMove(state, 17, 19));
+  assert.equal(findLegalMove(state, 17, 10), null);
   const shot = findLegalMove(state, 17, 1);
   assert.ok(shot?.shot);
   state = applyMove(state, shot);
   assert.equal(state.board[1].hp, 2);
   assert.ok(state.board[17].demon);
+});
+
+test('possessed vessels use their normal move and attack rules', () => {
+  for (const type of ['p', 'd', 'n', 'b', 'r', 'q', 'h', 'c', 'e', 'a', 'j', 't', 'u']) {
+    const state = initialState({ w: [[60, 'k'], [27, type]], b: [[4, 'k'], [11, 'p']] });
+    state.board[48] = { t: 'x', c: 'w', shadowId: 99 };
+    state.gojo.w = 2;
+    const plain = { ...state, board: state.board.slice() };
+    state.board[27] = { ...state.board[27], demon: { id: 99, c: 'w', hp: 3, origin: 48, hostColor: 'b', gojo: 2 } };
+    const moves = (position) => legalMoves(position)
+      .filter((move) => move.from === 27 && !move.possess && !move.leave)
+      .map((move) => JSON.stringify(move)).sort();
+    assert.deepEqual(moves(state), moves(plain), `movement mismatch for ${type}`);
+  }
+  const state = initialState({ w: [[60, 'k'], [17, 'r']], b: [[1, 'k']] });
+  state.board[17] = { ...state.board[17], demon: { id: 99, c: 'w', hp: 3, origin: 48, hostColor: 'b' } };
+  state.board[48] = { t: 'x', c: 'w', shadowId: 99 };
+  assert.equal(inCheck(state.board, 'b'), true, 'possessed rook checks along its file');
+});
+
+test('a possessed Pawn can promote and keeps Demon with the promoted vessel', () => {
+  const state = initialState({ w: [[60, 'k'], [8, 'p']], b: [[7, 'k']] });
+  state.board[8] = { ...state.board[8], demon: { id: 99, c: 'w', hp: 3, origin: 48, hostColor: 'b' } };
+  state.board[48] = { t: 'x', c: 'w', shadowId: 99 };
+  const move = findLegalMove(state, 8, 0, 'n');
+  assert.ok(move);
+  const next = applyMove(state, move);
+  assert.equal(next.board[0].t, 'n');
+  assert.equal(next.board[0].demon.id, 99);
+});
+
+test('a possessed non-Pawn moving two squares does not create en passant', () => {
+  const state = initialState({ w: [[60, 'k'], [27, 'r']], b: [[4, 'k']] });
+  state.board[27] = { ...state.board[27], demon: { id: 99, c: 'w', hp: 3, origin: 48, hostColor: 'b' } };
+  state.board[48] = { t: 'x', c: 'w', shadowId: 99 };
+  const move = findLegalMove(state, 27, 43);
+  assert.ok(move);
+  assert.equal(applyMove(state, move).ep, null);
 });
 
 test('Demon charges and resets a possessed Gojo technique independently', () => {
@@ -256,6 +297,7 @@ test('final Hulk jumps independently of Pawn JUMP and respects board edges', () 
   const next = applyMove(state, jump);
   assert.ok(next.last.effects.some((effect) => effect.type === 'hulkJump'));
   assert.ok(next.last.effects.some((effect) => effect.type === 'push' && effect.from === 30 && effect.to === 31));
+  assert.equal(next.board[31]?.hp, 1, 'jump target is not damaged twice by the same action');
   assert.equal(next.board.filter((piece) => piece?.id === hulk.id).length, 4);
   const edge = initialState({ w: [[60, 'k'], [26, 'u']], b: [[4, 'k'], [31, 'r']] });
   edge.board[26] = { ...edge.board[26], form: 2, losses: 4 };
@@ -283,6 +325,39 @@ test('Hulk smash destroys its target and damages and pushes pieces on both sides
   assert.equal(next.last.effects.filter((effect) => effect.type === 'damage').length, 2);
 });
 
+test('Hulk damages only the four squares directly beside its two sides', () => {
+  const state = initialState({
+    w: [[63, 'k'], [26, 'u'], [33, 'r'], [41, 'r'], [51, 'r']],
+    b: [[0, 'k'], [36, 'r'], [44, 'r'], [50, 'r'], [49, 'q']],
+  });
+  const hulk = { ...state.board[26], form: 2, losses: 4 };
+  state.board[26] = hulk;
+  for (const sq of [27, 34, 35]) state.board[sq] = { t: 'v', c: 'w', id: hulk.id, anchor: 26 };
+  state.halfmove = 99;
+  const move = findLegalMove(state, 26, 34);
+  assert.ok(move);
+  const next = applyMove(state, move);
+  for (const sq of [33, 36, 41, 44]) assert.equal(next.board[sq].hp, 1);
+  for (const sq of [49, 50, 51]) assert.equal(next.board[sq].hp, 3);
+  assert.equal(next.last.effects.filter((effect) => effect.type === 'damage').length, 4);
+  assert.equal(next.halfmove, 0);
+});
+
+test('a blocked side piece takes damage only once during Hulk smash', () => {
+  const state = initialState({
+    w: [[60, 'k'], [26, 'u'], [25, 'r'], [24, 'n']],
+    b: [[4, 'k'], [29, 'n']],
+  });
+  const hulk = { ...state.board[26], form: 2, losses: 4 };
+  state.board[26] = hulk;
+  for (const sq of [27, 34, 35]) state.board[sq] = { t: 'v', c: 'w', id: hulk.id, anchor: 26 };
+  const smash = findLegalMove(state, 26, 29, undefined, false, false, false, false, false, 'smash');
+  assert.ok(smash);
+  const next = applyMove(state, smash);
+  assert.equal(next.board[25]?.hp, 1);
+  assert.equal(next.board[24]?.hp, 3);
+});
+
 test('Hulk retries a blocked evolution when space becomes available', () => {
   let state = initialState({ w: [[60, 'k'], [0, 'u'], [48, 'p']], b: [[4, 'k']] });
   state.board[0] = { ...state.board[0], form: 1, losses: 4 };
@@ -298,7 +373,7 @@ test('Hulk retries a blocked evolution when space becomes available', () => {
 test('a King pushed by Hulk receives a two-action turn including a King move', () => {
   let state = initialState({
     w: [[60, 'k'], [26, 'u']],
-    b: [[25, 'k'], [7, 'n'], [33, 'p']],
+    b: [[33, 'k'], [7, 'n'], [41, 'p']],
   });
   const hulk = { ...state.board[26], form: 2, losses: 4 };
   state.board[26] = hulk;
@@ -306,9 +381,9 @@ test('a King pushed by Hulk receives a two-action turn including a King move', (
   const move = findLegalMove(state, 26, 34);
   assert.ok(move);
   state = applyMove(state, move);
-  assert.equal(state.board[33], null, 'surrounding enemy is destroyed');
-  assert.equal(state.board[16]?.t, 'k');
-  assert.equal(state.board[16]?.hp, 3);
+  assert.equal(state.board[41], null, 'side Pawn is destroyed by 2 damage');
+  assert.equal(state.board[32]?.t, 'k');
+  assert.equal(state.board[32]?.hp, 3);
   assert.deepEqual(state.bonusTurn, { remaining: 2, requireKing: true });
   const otherMove = legalMoves(state).find((candidate) => state.board[candidate.from].t === 'n');
   assert.ok(otherMove);

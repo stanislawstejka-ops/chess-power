@@ -1775,7 +1775,7 @@ function renderAbility(state) {
       return;
     }
     el.ability.innerHTML = `<div class="row">
-        <button class="mv ${hpMode ? '' : 'active'}" data-mode="move">${piece.demon ? 'Pawn-like move' : 'Move (1 square)'}</button>
+        <button class="mv ${hpMode ? '' : 'active'}" data-mode="move">Move (1 square)</button>
         <button class="hp ${hpMode ? 'active' : ''}" data-mode="hp">🔴 Hollow Purple 🔵</button>
       </div>
       <p class="muted small">${hpMode ? 'Tap a target to aim (the line to destroy is shown), tap it again to fire.' : 'Choose Hollow Purple to fire along a line instead of a normal move.'}</p>`;
@@ -1794,7 +1794,7 @@ function renderAbility(state) {
     el.ability.innerHTML = `<p class="muted small">Hulk form ${piece.form} · ${Math.min(piece.losses, 4)}/4 allied losses</p>
       ${piece.form === 2 ? `<div class="row"><button class="mv ${!hulkMode && !demonMode ? 'active' : ''}" data-hulk="move">Move</button>
       <button class="${hulkMode ? 'active' : ''}" data-hulk="attack">Hulk attack</button></div>
-      <p class="muted small">${hulkMode ? 'Choose a highlighted enemy: nearby targets are smashed; distant targets are jumped.' : 'Hulk attacks surrounding pieces after each action.'}</p>` : ''}`;
+      <p class="muted small">${hulkMode ? 'Choose a highlighted enemy: nearby targets are smashed; distant targets are jumped.' : 'Hulk deals 2 damage to pieces directly beside its left and right sides.'}</p>` : ''}`;
     el.ability.querySelectorAll('[data-hulk]').forEach((btn) => btn.addEventListener('click', () => {
       hulkMode = btn.dataset.hulk === 'attack';
       demonMode = false;

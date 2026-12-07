@@ -37,8 +37,8 @@ export const PIECE_INFO = {
   j: { move: 'Moves 1 square in any direction, to an empty square or capturing an enemy.', ability: 'Max one Gojo per army. After two normal moves Gojo can fire Hollow Purple along a queen line, destroying pieces on the line except Kings. After firing, he must make two more moves to recharge.' },
   t: { move: 'Slides any number of squares diagonally, like a Bishop.', ability: 'Once per game, instead of moving, it can teleport to any empty square.' },
   d: { move: 'Moves like a pawn: 1 square forward, or 2 from its starting row; captures 1 square diagonally forward. DID does not promote.', ability: 'While DID is on the board, all of its owner’s Pawns gain JUMP. DID has 3 HP.' },
-  m: { move: 'Moves like a Pawn and does not promote.', ability: 'Possesses enemy non-King pieces from anywhere, copying their active abilities. Entering, leaving or switching consumes a turn.' },
-  u: { move: 'In forms 0 and 1, moves like a King. In form 2, the entire 2×2 piece moves along rows and files.', ability: 'Evolves after every two allied piece deaths. In final form, smashes nearby enemies or jumps at distant enemies, and attacks surrounding pieces.' },
+  m: { move: 'Moves like a Pawn when unpossessed; otherwise moves like its vessel.', ability: 'Possesses enemy non-King pieces from anywhere, copying their movement and active abilities. Entering, leaving or switching consumes a turn.' },
+  u: { move: 'In forms 0 and 1, moves like a King. In form 2, the entire 2×2 piece moves along rows and files.', ability: 'Evolves after every two allied piece deaths. In final form, smashes nearby enemies or jumps at distant enemies, and deals 2 damage to pieces beside its left and right sides.' },
 };
 
 export const COSTS = { p: 0.5, n: 2, b: 2, r: 2, q: 4, k: 0, h: 3, c: 5, e: 4, a: 4, j: 5, t: 4, d: 3, m: 3, u: 4 };
@@ -211,39 +211,39 @@ function damagePiece(board, square, amount, effects, deaths) {
   const piece = board[square];
   if (!piece || isShadow(piece) || piece.t === 'k') return;
   const hp = piece.hp - amount;
-  effects.push({ type: 'damage', square, amount });
+  effects.push({ type: 'damage', square, amount, pieceId: piece.id });
   if (hp <= 0) removePiece(board, square, deaths);
   else board[square] = { ...piece, hp };
 }
 
-function hulkArea(board, anchor, effects, deaths) {
+function hulkSideSquares(anchor) {
+  const row = rowOf(anchor);
+  const col = colOf(anchor);
+  const sides = [];
+  for (const dr of [0, 1]) {
+    for (const df of [-1, 2]) {
+      if (inside(row + dr, col + df)) sides.push({ sq: (row + dr) * 8 + col + df, dir: Math.sign(df) });
+    }
+  }
+  return sides;
+}
+
+function hulkArea(board, anchor, effects, deaths, alreadyDamaged = new Set()) {
   const hulk = board[anchor];
   if (!hulk || hulk.t !== 'u' || hulk.form !== 2) return;
-  const r = rowOf(anchor);
-  const f = colOf(anchor);
-  const roots = new Set();
-  for (let dr = -1; dr <= 2; dr++) {
-    for (let df = -1; df <= 2; df++) {
-      if ((dr === 0 || dr === 1) && (df === 0 || df === 1)) continue;
-      if (inside(r + dr, f + df)) {
-        const sq = (r + dr) * 8 + f + df;
-        if (board[sq] && board[sq].id !== hulk.id && !isShadow(board[sq])) roots.add(rootSquare(board, sq));
-      }
-    }
+  const roots = new Map();
+  for (const { sq, dir } of hulkSideSquares(anchor)) {
+    const root = rootSquare(board, sq);
+    if (board[root] && !isShadow(board[root])) roots.set(root, dir);
   }
   const kings = [];
-  for (const sq of roots) {
-    if (board[sq]?.t === 'k') kings.push(sq);
-    else if (board[sq]) {
-      effects.push({ type: 'destroy', square: sq });
-      removePiece(board, sq, deaths);
-    }
+  for (const [sq, dir] of roots) {
+    if (board[sq]?.t === 'k') kings.push({ sq, dir });
+    else if (board[sq] && !alreadyDamaged.has(board[sq].id)) damagePiece(board, sq, 2, effects, deaths);
   }
   const reserved = new Set(hulkSquares(anchor));
-  for (const sq of kings) {
-    const dr = Math.sign(rowOf(sq) - (r + 0.5));
-    const df = Math.sign(colOf(sq) - (f + 0.5));
-    tryPush(board, sq, dr, df, reserved, effects);
+  for (const { sq, dir } of kings) {
+    tryPush(board, sq, 0, dir, reserved, effects);
   }
 }
 
@@ -287,16 +287,8 @@ function hulkSmash(board, from, to, effects, deaths) {
   if (!target || target.t === 'k') return false;
   effects.push({ type: 'smash', from, to });
   removePiece(board, to, deaths);
-  const row = rowOf(from);
-  const col = colOf(from);
-  const sides = [];
-  for (const dr of [0, 1]) {
-    for (const df of [-1, 2]) {
-      if (inside(row + dr, col + df)) sides.push({ sq: (row + dr) * 8 + col + df, dir: Math.sign(df) });
-    }
-  }
   const handled = new Set();
-  for (const { sq, dir } of sides) {
+  for (const { sq, dir } of hulkSideSquares(from)) {
     const root = rootSquare(board, sq);
     const piece = board[root];
     if (!piece || isShadow(piece) || handled.has(piece.id)) continue;
@@ -428,7 +420,7 @@ function attacks(board, from, p, to) {
   const df = colOf(to) - f;
   const adjacent = Math.max(Math.abs(dr), Math.abs(df)) === 1;
   const knight = (Math.abs(dr) === 2 && Math.abs(df) === 1) || (Math.abs(dr) === 1 && Math.abs(df) === 2);
-  if (p.t === 'm' || (p.demon && p.t !== 'u')) return dr === (p.c === 'w' ? -1 : 1) && Math.abs(df) === 1;
+  if (p.t === 'm') return dr === (p.c === 'w' ? -1 : 1) && Math.abs(df) === 1;
   switch (p.t) {
     case 'p': case 'd': return dr === (p.c === 'w' ? -1 : 1) && Math.abs(df) === 1;
     case 'n': return knight;
@@ -526,9 +518,9 @@ function pseudoMoves(st, color) {
       if (p.demon) moves.push({ from, to: p.demon.origin, leave: true });
     }
 
-    if (p.t === 'p' || p.t === 'd' || p.t === 'm' || (p.demon && p.t !== 'u')) {
+    if (p.t === 'p' || p.t === 'd' || p.t === 'm') {
       const addPawnMove = (to) => {
-        if (p.t === 'p' && !p.demon && rowOf(to) === lastRow) {
+        if (p.t === 'p' && rowOf(to) === lastRow) {
           for (const promo of PROMOTION_TYPES) moves.push({ from, to, promo });
         } else {
           moves.push({ from, to });
@@ -553,24 +545,10 @@ function pseudoMoves(st, color) {
           if (board[to] && board[to].c === enemy && board[to].t === 'p' && !board[to].demon) moves.push({ from, to, jump: true });
         }
       }
-      if (p.demon && p.t === 't' && !st.teleported[color]) {
-        for (let to = 0; to < 64; to++) {
-          if (!board[to]) moves.push({ from, to, tele: true });
-        }
-      }
-      if (p.demon && p.t === 'a') {
-        for (const [dr, df] of ROOK_D) {
-          const to = stepTo(2 * dr, 2 * df);
-          const target = to >= 0 ? pieceAt(board, to) : null;
-          if (target && target.c === enemy && target.t !== 'k' && !isShadow(target)) {
-            moves.push({ from, to, shot: true });
-          }
-        }
-      }
-      if (!p.demon || p.t !== 'j') continue;
+      continue;
     }
 
-    if (!p.demon && (p.t === 'k' || p.t === 'n' || p.t === 'e' || p.t === 'c')) {
+    if (p.t === 'k' || p.t === 'n' || p.t === 'e' || p.t === 'c') {
       const deltas = p.t === 'k' ? KING_D : KNIGHT_D;
       for (const [dr, df] of deltas) {
         const to = stepTo(dr, df);
@@ -602,11 +580,9 @@ function pseudoMoves(st, color) {
     }
 
     if (p.t === 'j') {
-      if (!p.demon) {
-        for (const [dr, df] of KING_D) {
-          const to = stepTo(dr, df);
-          if (to >= 0 && canLand(to)) moves.push({ from, to });
-        }
+      for (const [dr, df] of KING_D) {
+        const to = stepTo(dr, df);
+        if (to >= 0 && canLand(to)) moves.push({ from, to });
       }
       if ((p.demon ? p.demon.gojo : st.gojo[color]) >= 2) {
         for (const [dr, df] of [...BISHOP_D, ...ROOK_D]) {
@@ -782,7 +758,7 @@ export function applyMove(st, m) {
   } else {
     board[m.from] = null;
 
-    if ((p.t === 'p' || p.t === 'm' || p.demon) && m.to === st.ep && !captured) {
+    if ((p.t === 'p' || p.t === 'd' || p.t === 'm') && m.to === st.ep && !captured) {
       // En passant: the captured pawn sits directly behind the target square.
       removePiece(board, m.to + (p.c === 'w' ? 8 : -8), deaths);
     }
@@ -802,9 +778,10 @@ export function applyMove(st, m) {
     }
   }
 
-  if (p.t === 'u' && p.form === 2 && !m.possess && !m.leave) {
+  if (p.t === 'u' && p.form === 2 && !m.possess && !m.leave && !m.hulkSmash) {
     const anchor = board.findIndex((piece) => piece?.t === 'u' && piece.id === p.id);
-    if (anchor >= 0) hulkArea(board, anchor, effects, deaths);
+    const alreadyDamaged = new Set(effects.filter((effect) => effect.type === 'damage').map((effect) => effect.pieceId));
+    if (anchor >= 0) hulkArea(board, anchor, effects, deaths, alreadyDamaged);
   }
   evolveHulks(board, deaths, effects);
 
@@ -838,8 +815,9 @@ export function applyMove(st, m) {
   }
 
   const ep = !m.shot && !m.hp && !m.jump && !m.possess && !m.leave
-    && (p.t === 'p' || p.t === 'm' || p.demon) && Math.abs(m.to - m.from) === 16 ? (m.from + m.to) / 2 : null;
-  const resetsHalfmove = p.t === 'p' || p.t === 'd' || Boolean(captured) || Boolean(m.shot) || Boolean(m.hp) || Boolean(m.jump) || deaths.length > 0;
+    && (p.t === 'p' || p.t === 'm') && Math.abs(m.to - m.from) === 16 ? (m.from + m.to) / 2 : null;
+  const resetsHalfmove = p.t === 'p' || p.t === 'd' || Boolean(captured) || Boolean(m.shot) || Boolean(m.hp) || Boolean(m.jump)
+    || deaths.length > 0 || effects.some((effect) => effect.type === 'damage');
   const pendingKingBonus = { ...(st.pendingKingBonus || { w: false, b: false }) };
   for (const effect of effects) {
     if (effect.type === 'push' && effect.king) pendingKingBonus[effect.color] = true;
