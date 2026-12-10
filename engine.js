@@ -917,6 +917,7 @@ export function pieceReach(t, sq, unlocked = false) {
 // Every change goes through attempt(), which only accepts a position where no King was removed or moved
 // and no King is newly in check, and where the side to move still has a legal move.
 
+export const GAMBLE_WHEEL_MS = 6000; // how long the Gamble wheel animation runs; nobody may move until it ends
 export const MAX_ITEMS = 2;
 export const MAX_ABILITIES = 2;
 export const CHAOS_INFO = {
@@ -933,7 +934,7 @@ export const CHAOS_INFO = {
   potion: { kind: 'item', icon: '🧪', name: 'Magic Potion', desc: 'Random temporary bonus: Heal (+1 HP to your damaged pieces), Ward (immune to special effects, 3 turns) or Thaw (unfreeze, freeze-proof, 2 turns).' },
   // abilities
   freezePawns: { kind: 'ability', icon: '🥶', name: 'Freeze Pawns', desc: 'Freezes up to 3 random enemy Pawns for 2 of their turns.' },
-  gamble: { kind: 'ability', icon: '🎲', name: 'Gamble', desc: 'Coin flip: win an item or a Ward, or lose an item or 1 HP on one piece (never lethal).' },
+  gamble: { kind: 'ability', icon: '🎲', name: 'Gamble', target: true, desc: 'Bet pieces on RED or BLACK (50/50). Win: +1 copy of each bet piece. Lose: they are removed. Uses your turn.', hint: 'Tap the pieces you want to bet, then choose RED or BLACK.' },
   swap: { kind: 'ability', icon: '🔀', name: 'Swap', target: true, desc: 'Exchanges two of your non-King pieces.', hint: 'Tap two of your pieces.' },
   doubleMove: { kind: 'ability', icon: '⏩', name: 'Double Move', desc: 'Make two moves this turn.' },
 };
@@ -980,6 +981,8 @@ export function initChaos(st, rng = Math.random) {
       skip: { w: 0, b: 0 },          // turns a side will lose
       doubleActive: null,
       eid: 0,
+      nextId: 1000,                  // ids for pieces spawned by Gamble (never reused, so old effects cannot stick to them)
+      wheel: null,                   // result of the latest Gamble, for the wheel animation
       fx: null,                      // latest animation cue for the browser
       log: ['Chaos Mode is on!'],
     },
@@ -1316,12 +1319,36 @@ export function chaosTargets(st, color, name, first = null) {
       if (piece.c === color && piece.t !== 'k' && !st.chaos.shields.some((s) => s.id === piece.id)) out.push(sq);
     } else if (name === 'swap') {
       if (piece.c === color && chaosMovable(piece) && sq !== first && (first === null || swappable(st.board, first, sq))) out.push(sq);
+    } else if (name === 'gamble') {
+      if (piece.c === color && chaosMovable(piece)) out.push(sq);
     }
   }
   return out;
 }
 
 const UNSAFE = { error: 'That would put a King in danger, so it is not allowed.' };
+
+// An ability that uses up the turn (Gamble): hand the move to the opponent the same way a normal move does.
+function passTurn(st, color) {
+  const other = opponent(color);
+  const pendingKingBonus = { ...(st.pendingKingBonus || { w: false, b: false }) };
+  let bonusTurn = null;
+  if (pendingKingBonus[other]) {
+    bonusTurn = { remaining: 2, requireKing: true };
+    pendingKingBonus[other] = false;
+  }
+  return {
+    ...st,
+    turn: other,
+    turnCount: { ...st.turnCount, [color]: (st.turnCount[color] ?? 0) + 1 },
+    pendingKingBonus,
+    bonusTurn,
+    ep: null,
+    halfmove: 0,
+    fullmove: color === 'b' ? st.fullmove + 1 : st.fullmove,
+    last: null,
+  };
+}
 
 const USE = {
   laser(st, color, a) {
@@ -1409,38 +1436,67 @@ const USE = {
     return next ? { state: next } : UNSAFE;
   },
 
+  // Bet any of your non-King pieces on RED or BLACK (an exact 50/50). Win: one extra copy of every bet piece
+  // spawns on a random empty square. Lose: the bet pieces are removed. Either way the gamble uses your turn.
+  // Copies never go where they would give check, and a bet that would endanger your own King is refused
+  // before the wheel spins (it is checked as if you had lost).
   gamble(st, color, a, rng) {
-    const win = rng() < 0.5;
-    const next = attempt(st, (n) => {
-      const ch = n.chaos;
-      const inv = ch.inv[color];
-      let text;
-      const squares = [];
-      if (win) {
-        if (rng() < 0.5 && inv.items.length < MAX_ITEMS) {
-          const item = pick(rng, ITEM_POOL);
-          inv.items.push(item);
-          text = `won a ${CHAOS_INFO[item].name}!`;
-        } else {
-          ch.potions.push({ owner: color, kind: 'ward', left: 2 });
-          text = 'won a Ward: immune to special effects for 2 turns!';
-        }
-      } else if (inv.items.length && rng() < 0.5) {
-        const [lost] = inv.items.splice(rnd(rng, inv.items.length), 1);
-        text = `lost a ${CHAOS_INFO[lost].name}.`;
-      } else {
-        const hurt = shuffle(rng, range64.filter((sq) => n.board[sq]?.c === color && chaosMovable(n.board[sq]) && n.board[sq].hp > 1))[0];
-        if (hurt === undefined) {
-          text = 'had a lucky escape.';
-        } else {
-          n.board[hurt] = { ...n.board[hurt], hp: n.board[hurt].hp - 1 };
-          squares.push(hurt);
-          text = `lost 1 HP on the piece at ${sqName(hurt)}.`;
-        }
-      }
-      note(ch, `🎲 ${sideName(color)} gambled and ${text}`, { kind: win ? 'gamble-win' : 'gamble-lose', squares });
+    if (st.bonusTurn) return { error: 'You cannot gamble during a bonus turn.' };
+    if (inCheck(st.board, color)) return { error: 'You cannot gamble while your King is in check.' };
+    const colorPick = a.pick === 'red' || a.pick === 'black' ? a.pick : null;
+    if (!colorPick) return { error: 'Choose RED or BLACK.' };
+    const bet = [...new Set((Array.isArray(a.bet) ? a.bet : []).map(Number))];
+    if (!bet.length) return { error: 'Select at least one piece to bet.' };
+    if (bet.some((sq) => !Number.isInteger(sq) || sq < 0 || sq > 63 || st.board[sq]?.c !== color || !chaosMovable(st.board[sq]))) {
+      return { error: 'You can only bet your own pieces, and never the King.' };
+    }
+    const stake = bet.map((sq) => ({ sq, t: st.board[sq].t }));
+    const foe = opponent(color);
+
+    // The losing outcome must be safe, whatever the wheel says.
+    const lossState = attempt(st, (n) => {
+      const deaths = [];
+      for (const sq of bet) removePiece(n.board, sq, deaths);
+      evolveHulks(n.board, deaths, []);
     });
-    return next ? { state: next } : UNSAFE;
+    if (!lossState || legalMoves(passTurn(lossState, color)).length === 0) return UNSAFE;
+
+    const win = rng() < 0.5;
+    const result = win ? colorPick : colorPick === 'red' ? 'black' : 'red';
+    const spawned = [];
+    let next = lossState;
+    if (win) {
+      next = attempt(st, (n) => {
+        for (const { t } of stake) {
+          const pawnLike = t === 'p' || t === 'd' || t === 'm';
+          for (const sq of shuffle(rng, range64.filter((s) => !n.board[s]))) {
+            if (pawnLike && (rowOf(sq) === 0 || rowOf(sq) === 7)) continue;
+            n.board[sq] = { id: n.chaos.nextId++, t, c: color, hp: maxHpFor(t) };
+            // A copy may not give check, and the opponent must still have a move.
+            if (!inCheck(n.board, foe) && !inCheck(n.board, color) && legalMoves({ ...n, turn: foe, bonusTurn: null }).length > 0) {
+              spawned.push({ sq, t });
+              break;
+            }
+            n.board[sq] = null;
+          }
+        }
+      });
+      if (!next) return UNSAFE;
+    }
+
+    const count = (list) => Object.entries(list.reduce((m, { t }) => ({ ...m, [t]: (m[t] ?? 0) + 1 }), {}))
+      .map(([t, n]) => plural(n, PIECE_NAMES[t])).join(', ');
+    const ch = next.chaos;
+    const missing = win ? stake.length - spawned.length : 0;
+    ch.wheel = { color, pick: colorPick, result, win, bet: stake, spawned: win ? spawned : [], lost: win ? [] : stake };
+    note(
+      ch,
+      `🎡 ${sideName(color)} bet ${count(stake)} on ${colorPick.toUpperCase()}. The wheel landed on ${result.toUpperCase()}: `
+        + (win ? `won ${spawned.length ? `+${count(spawned)}` : 'nothing (no safe room)'}${missing && spawned.length ? ` (${missing} had no safe square)` : ''}!` : `lost ${count(stake)}.`),
+      { kind: 'wheel', squares: (win ? spawned : stake).map((s) => s.sq) },
+    );
+    ch.wheel.id = ch.fx.id;
+    return { state: passTurn(next, color), endsTurn: true };
   },
 
   swap(st, color, a) {
@@ -1480,7 +1536,9 @@ export function useChaos(st, color, action, rng = Math.random) {
   if (result.error) return result;
   const list = result.state.chaos.inv[color][listName];
   list.splice(list.indexOf(action.name), 1);
-  return result;
+  // Abilities that use the turn go through the same end-of-turn chaos (timers, events, banana) as a move.
+  if (result.endsTurn) result.state = chaosAfterMove(st, result.state, { gamble: true }, rng);
+  return { state: result.state, endsTurn: Boolean(result.endsTurn) };
 }
 
 // A simple use of items and abilities for the bot. Returns an action for useChaos() or null.
@@ -1503,7 +1561,11 @@ export function chooseBotChaosAction(st, rng = Math.random) {
     if (spots.length) return { kind: 'item', name: 'banana', sq: pick(rng, spots) };
   }
   if (inv.abilities.includes('freezePawns')) return { kind: 'ability', name: 'freezePawns' };
-  if (inv.abilities.includes('gamble')) return { kind: 'ability', name: 'gamble' };
+  // Gamble uses the whole turn, so the bot only does it now and then, with a small bet of its cheapest pieces.
+  if (inv.abilities.includes('gamble') && rng() < 0.3 && !inCheck(st.board, color)) {
+    const cheap = chaosTargets(st, color, 'gamble').sort((x, y) => VALUE[st.board[x].t] - VALUE[st.board[y].t]).slice(0, 1 + rnd(rng, 2));
+    if (cheap.length) return { kind: 'ability', name: 'gamble', bet: cheap, pick: rng() < 0.5 ? 'red' : 'black' };
+  }
   return null;
 }
 

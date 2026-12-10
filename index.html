@@ -562,11 +562,73 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
 .sq.cx-first { background-image: radial-gradient(circle, rgba(250, 204, 21, 0.85), transparent 75%); }
 @keyframes cx-ring { to { transform: scale(0.88); opacity: 0.7; } }
 
+/* Gamble: bet selection, RED / BLACK buttons and the wheel */
+.sq.cx-bet { box-shadow: inset 0 0 0 4px #facc15, inset 0 0 18px 4px rgba(250, 204, 21, 0.7); }
+.cx-hint.cx-gamble { flex-direction: column; align-items: stretch; }
+.cx-bet-btn { flex: 1; font-weight: 800; letter-spacing: 0.05em; }
+.cx-bet-btn.red { background: #b91c1c; }
+.cx-bet-btn.black { background: #111827; border: 1px solid #6b7280; }
+.cx-wheel-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2%;
+  background: rgba(10, 6, 16, 0.82);
+  animation: cx-fade-in 0.35s ease-out;
+}
+.cx-wheel-overlay.out { animation: cx-fade-out 0.35s ease-in forwards; }
+@keyframes cx-fade-in { from { opacity: 0; } }
+@keyframes cx-fade-out { to { opacity: 0; } }
+.cx-wheel-title { color: #fff; font-weight: 800; font-size: clamp(13px, 3.2vw, 20px); text-align: center; padding: 0 10px; text-shadow: 0 2px 6px #000; }
+.cx-wheel-title b.red { color: #ff6b6b; }
+.cx-wheel-title b.black { color: #e5e7eb; text-shadow: 0 0 6px #000, 0 0 2px #fff; }
+.cx-wheel-stage { position: relative; width: 68%; aspect-ratio: 1; }
+.cx-wheel-pointer {
+  position: absolute;
+  left: 50%;
+  top: -3%;
+  transform: translateX(-50%);
+  z-index: 2;
+  width: 0;
+  height: 0;
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-top: 28px solid #facc15;
+  filter: drop-shadow(0 2px 3px #000);
+}
+.cx-wheel {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 8px solid #facc15;
+  box-shadow: 0 0 30px rgba(250, 204, 21, 0.6), inset 0 0 20px #000;
+  background:
+    repeating-conic-gradient(rgba(250, 204, 21, 0.95) 0 0.7deg, transparent 0.7deg 18deg),
+    repeating-conic-gradient(#c81e1e 0 18deg, #151515 18deg 36deg);
+}
+.cx-wheel-hub { position: absolute; inset: 38%; border-radius: 50%; background: radial-gradient(circle, #fde68a, #b45309); box-shadow: 0 0 10px #000; }
+.cx-wheel-result { min-height: 2.4em; padding: 0 10px; font-weight: 900; font-size: clamp(14px, 3.6vw, 24px); text-align: center; color: #fff; text-shadow: 0 2px 8px #000; }
+.cx-wheel-result.win { color: #86efac; animation: cx-result 0.4s ease-out; }
+.cx-wheel-result.lose { color: #fca5a5; animation: cx-result 0.4s ease-out; }
+@keyframes cx-result { from { opacity: 0; transform: scale(0.6); } }
+.sq.cx-lost { animation: cx-lost 0.65s ease-in forwards; }
+.sq.cx-lost .piece { animation: cx-vanish 0.65s ease-in forwards; }
+@keyframes cx-lost { 0% { box-shadow: inset 0 0 0 100px rgba(239, 68, 68, 0.75); } 100% { box-shadow: inset 0 0 0 100px rgba(239, 68, 68, 0); } }
+@keyframes cx-vanish { to { transform: scale(0) rotate(180deg); opacity: 0; } }
+.cx-ghost { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; pointer-events: none; animation: cx-appear 0.65s ease-out forwards; }
+.cx-ghost .piece { filter: drop-shadow(0 0 8px #4ade80); }
+@keyframes cx-appear { 0% { transform: scale(0.1) rotate(-90deg); opacity: 0; } 70% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+
 /* One-off animations */
 .sq[class*="cx-pop-"] { animation: cx-pop 1.2s ease-out; z-index: 5; }
 @keyframes cx-pop {
-  0% { transform: scale(1); filter: brightness(2.4); }
-  30% { transform: scale(1.18); }
+  0% { transform: scale(1); filter: brightness(1.6); }
+  30% { transform: scale(1.12); }
   100% { transform: scale(1); filter: none; }
 }
 .sq.cx-pop-blackhole .piece { animation: cx-spin 1.2s ease-out; }
@@ -844,7 +906,12 @@ function applyView(msg) {
   const last = msg.state?.last;
   const isMove = prev && prev.phase === 'playing' && msg.phase === 'playing' && prev.code === msg.code
     && last && msg.state.sequence === (prev.state.sequence ?? 0) + 1;
-  if (isMove && last.hp) playHollowPurple(prev.state, msg);
+  // Chaos Mode: a new Gamble result spins the wheel on both screens before the new board appears.
+  const wheel = msg.state?.chaos?.wheel;
+  const newWheel = prev && prev.phase === 'playing' && msg.phase === 'playing' && prev.code === msg.code
+    && wheel && wheel.id > (prev.state?.chaos?.wheel?.id ?? 0);
+  if (newWheel) playGambleWheel(prev.state, msg);
+  else if (isMove && last.hp) playHollowPurple(prev.state, msg);
   else if (isMove && (last.jump || last.shot)) playDamageAttack(prev.state, msg);
   else if (isMove && (last.possess || last.leave)) playPossession(prev.state, msg);
   else if (isMove && last.effects?.length) playHulkEffects(prev.state, msg);
@@ -1935,9 +2002,18 @@ function addChaosMarks(cell, sq, root, piece, cx, targets) {
   }
   if (targets.has(sq)) cell.classList.add(chaosMode?.name === 'banana' ? 'cx-target' : 'cx-target-piece');
   if (chaosMode && chaosMode.first === sq) cell.classList.add('cx-first');
+  if (chaosMode?.bet?.includes(sq)) {
+    cell.classList.add('cx-bet');
+    cell.insertAdjacentHTML('beforeend', '<span class="cx-mark corner" title="Bet">🎲</span>');
+  }
 }
 
+// "1 Knight, 2 Pawns" for a list of piece types.
+const typeCounts = (types) => Object.entries(types.reduce((m, t) => ({ ...m, [t]: (m[t] || 0) + 1 }), {}))
+  .map(([t, n]) => `${n} ${PIECE_NAMES[t]}${n === 1 ? '' : 's'}`).join(', ');
+
 function chaosHint() {
+  if (chaosMode.name === 'gamble') return `🎲 Tap your pieces to bet (${chaosMode.bet.length} selected), then pick RED or BLACK.`;
   if (chaosMode.name === 'swap') return chaosMode.first === null ? '🔀 Tap the first of your pieces to swap.' : '🔀 Now tap the second piece.';
   const info = CHAOS_INFO[chaosMode.name];
   return `${info.icon} ${info.hint}`;
@@ -1996,11 +2072,28 @@ function chaosSlotsHtml(state, kind) {
     const active = chaosMode && chaosMode.name === name;
     let usable = canAct;
     if (usable && name === 'doubleMove' && state.bonusTurn) usable = false;
+    // Gamble uses the whole turn, so it needs a normal turn and a King that is not in check.
+    if (usable && name === 'gamble' && (state.bonusTurn || view.status.check)) usable = false;
     if (usable && info.target) usable = chaosTargets(state, me, name).length >= (name === 'swap' ? 2 : 1);
     html += `<button class="cx-slot ${kind}${active ? ' active' : ''}" data-chaos="${kind}:${name}" ${usable || active ? '' : 'disabled'} title="${info.desc}">
       <span class="cx-ic">${info.icon}</span><span class="cx-nm">${info.name}</span><span class="cx-ds">${info.desc}</span></button>`;
   }
   return html;
+}
+
+// The prompt shown while an item or ability waits for its target. Gamble also gets its RED / BLACK buttons.
+function chaosModePanel(state) {
+  if (chaosMode.name !== 'gamble') {
+    return `<div class="panel cx-hint"><span>${chaosHint()}</span><button data-chaos-cancel>Cancel</button></div>`;
+  }
+  const types = chaosMode.bet.map((sq) => state.board[sq]?.t).filter(Boolean);
+  const none = types.length === 0;
+  return `<div class="panel cx-hint cx-gamble">
+    <div>${none ? chaosHint() : `🎲 Betting <strong>${typeCounts(types)}</strong>. Win: +1 extra copy of each. Lose: all ${types.length} removed.`}</div>
+    <div class="row"><button class="cx-bet-btn red" data-gamble="red" ${none ? 'disabled' : ''}>🔴 RED</button>
+      <button class="cx-bet-btn black" data-gamble="black" ${none ? 'disabled' : ''}>⚫ BLACK</button>
+      <button data-chaos-cancel>Cancel</button></div>
+    <p class="muted small" style="margin:0">Exactly 50/50. It uses your turn, and your opponent waits until the wheel stops.</p></div>`;
 }
 
 function renderChaos(state) {
@@ -2020,7 +2113,7 @@ function renderChaos(state) {
     : '<p class="muted small" style="margin:0">Nothing active right now.</p>';
   el.chaos.innerHTML = `
     <div class="panel cx-meter${warn ? ' warn' : ''}">🌪️ ${meter}<div class="cx-bar"><i style="width:${Math.min(100, (6 - ch.timer) * 20)}%"></i></div></div>
-    ${chaosMode ? `<div class="panel cx-hint"><span>${chaosHint()}</span><button data-chaos-cancel>Cancel</button></div>` : ''}
+    ${chaosMode ? chaosModePanel(state) : ''}
     <div class="panel"><h3>Active effects <span class="muted small">1 turn = one player's move</span></h3>${effectsHtml}</div>
     <div class="panel"><h3>🎒 Items <span class="muted small">${ch.inv[me].items.length}/${MAX_ITEMS}</span></h3>
       <div class="cx-slots">${chaosSlotsHtml(state, 'item')}</div>
@@ -2040,7 +2133,7 @@ function chaosUse(kind, name) {
   hulkMode = false;
   hpAim = null;
   if (info.target) {
-    chaosMode = chaosMode && chaosMode.name === name ? null : { kind, name, first: null };
+    chaosMode = chaosMode && chaosMode.name === name ? null : { kind, name, first: null, bet: [] };
     renderGame();
     return;
   }
@@ -2053,6 +2146,18 @@ function chaosUse(kind, name) {
 function chaosPick(sq, root) {
   const mode = chaosMode;
   const target = mode.name === 'banana' ? sq : root;
+  if (mode.name === 'gamble') {
+    // Any number of your own non-King pieces: tap to add or remove from the bet.
+    if (!chaosTargets(view.state, myColor(), 'gamble').includes(target)) {
+      showGameAlert('Bet your own pieces only – the King cannot be bet.');
+      return;
+    }
+    const at = mode.bet.indexOf(target);
+    if (at >= 0) mode.bet.splice(at, 1);
+    else mode.bet.push(target);
+    renderGame();
+    return;
+  }
   if (mode.name === 'swap' && target === mode.first) {
     mode.first = null;
     renderGame();
@@ -2082,11 +2187,74 @@ el.chaos.addEventListener('click', (event) => {
     renderGame();
     return;
   }
+  const gamble = event.target.closest('[data-gamble]');
+  if (gamble) {
+    if (gamble.disabled || animating || !chaosMode || chaosMode.name !== 'gamble' || !chaosMode.bet.length) return;
+    const msg = { type: 'chaos', kind: 'ability', name: 'gamble', bet: chaosMode.bet, pick: gamble.dataset.gamble };
+    chaosMode = null;
+    send(msg);
+    renderGame();
+    return;
+  }
   const btn = event.target.closest('[data-chaos]');
   if (!btn || btn.disabled || !view || view.phase !== 'playing' || animating) return;
   const [kind, name] = btn.dataset.chaos.split(':');
   chaosUse(kind, name);
 });
+
+// Gamble: a big red/black wheel covers the whole board and spins to the result. Both players see it, and
+// the board stays locked until it is done (the server enforces the same wait). Total ~5.9 s, a little
+// under the server's wait, so the clients are always free again before the server accepts a move.
+async function playGambleWheel(prevState, msg) {
+  animating = true;
+  chaosMode = null;
+  const wheel = msg.state.chaos.wheel;
+  const wrap = el.board.parentElement;
+  const flip = myColor() === 'b';
+  const cellOf = (sq) => el.board.children[flip ? 63 - sq : sq];
+  const who = wheel.color === myColor() ? 'You' : COLOR_NAME[wheel.color];
+  el.status.textContent = '🎡 The wheel is spinning…';
+  el.status.classList.remove('alert');
+
+  const overlay = document.createElement('div');
+  overlay.className = 'cx-wheel-overlay';
+  overlay.innerHTML = `<div class="cx-wheel-title">${who} bet ${typeCounts(wheel.bet.map((b) => b.t))} on <b class="${wheel.pick}">${wheel.pick.toUpperCase()}</b></div>
+    <div class="cx-wheel-stage"><div class="cx-wheel-pointer"></div><div class="cx-wheel"><div class="cx-wheel-hub"></div></div></div>
+    <div class="cx-wheel-result"> </div>`;
+  wrap.appendChild(overlay);
+  try {
+    // 20 segments of 18°, red on even ones and black on odd ones, starting at the top. The pointer is at the top.
+    const segment = 2 * Math.floor(Math.random() * 10) + (wheel.result === 'red' ? 0 : 1);
+    const landing = segment * 18 + 3 + Math.random() * 12;
+    await wait(350);
+    await done(overlay.querySelector('.cx-wheel').animate(
+      [{ transform: 'rotate(0deg)' }, { transform: `rotate(${360 * 6 - landing}deg)` }],
+      { duration: 3600, easing: 'cubic-bezier(0.12, 0.7, 0.1, 1)', fill: 'forwards' },
+    ));
+    const you = who === 'You';
+    const gained = typeCounts(wheel.spawned.map((s) => s.t));
+    const result = overlay.querySelector('.cx-wheel-result');
+    result.className = `cx-wheel-result ${wheel.win ? 'win' : 'lose'}`;
+    result.innerHTML = `${wheel.result === 'red' ? '🔴' : '⚫'} ${wheel.result.toUpperCase()}! ${wheel.win
+      ? `🎉 ${who} win${you ? '' : 's'}${gained ? ` +${gained}` : ' (no safe square for the copies)'}`
+      : `💥 ${who} lose${you ? '' : 's'} ${typeCounts(wheel.lost.map((l) => l.t))}`}`;
+    await wait(1000);
+    overlay.classList.add('out');
+    await wait(350);
+    overlay.remove();
+    // Show what happened on the board: lost pieces vanish, new copies appear.
+    for (const { sq } of wheel.lost) cellOf(sq)?.classList.add('cx-lost');
+    for (const { sq, t } of wheel.spawned) {
+      cellOf(sq)?.insertAdjacentHTML('beforeend', `<span class="cx-ghost">${glyphHtml(wheel.color, t, 'piece')}</span>`);
+    }
+    await wait(650);
+  } finally {
+    overlay.remove();
+    animating = false;
+    commitView(msg);
+    drainViews();
+  }
+}
 
 // Plays each new animation cue once (not again after a reload or reconnect).
 function checkChaosFx(state) {
@@ -2125,7 +2293,7 @@ function playChaosFx(fx) {
       wrap.classList.add('shake');
       setTimeout(() => wrap.classList.remove('shake'), 400);
     }
-  } else if (fx.kind !== 'laser') {
+  } else if (fx.kind !== 'laser' && fx.kind !== 'wheel') {
     const badge = document.createElement('div');
     badge.className = 'cx-toast small';
     badge.textContent = CX_FX_ICON[fx.kind] || info?.icon || '✨';

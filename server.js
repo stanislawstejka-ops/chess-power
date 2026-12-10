@@ -7,7 +7,7 @@ import { WebSocketServer } from 'ws';
 import {
   DEFAULT_ARMY, applyMove, armyCost, chooseBotMove, defaultLayout, findLegalMove, gameStatus,
   initialState, randomArmy, validateArmy, validateLayout, BUDGET, MAX_PIECES,
-  chaosAfterMove, chooseBotChaosAction, initChaos, useChaos,
+  chaosAfterMove, chooseBotChaosAction, initChaos, useChaos, GAMBLE_WHEEL_MS,
 } from './engine.js';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -161,6 +161,7 @@ function startGame(room) {
   room.state = initialState({ w: layoutFor(room.seats.w, 'w'), b: layoutFor(room.seats.b, 'b') });
   if (room.chaosOn) room.state = initChaos(room.state);
   room.over = null;
+  room.busyUntil = 0;
   broadcast(room);
   scheduleBotMove(room);
 }
@@ -171,21 +172,31 @@ function playMove(room, move) {
   room.state = chaosAfterMove(before, applyMove(before, move), move);
 }
 
+// While the Gamble wheel spins nobody may move; the clients show the animation and the server enforces the wait.
+function wheelBusy(room) {
+  return Date.now() < (room.busyUntil ?? 0);
+}
+
 // If it is the bot's turn, play its move after a short pause so the human can see the last move.
 function scheduleBotMove(room) {
   if (room.phase !== 'playing' || roomStatus(room).over) return;
   if (!room.seats[room.state.turn].bot) return;
   clearTimeout(room.botTimer);
+  const delay = Math.max(BOT_DELAY_MS, (room.busyUntil ?? 0) - Date.now() + BOT_DELAY_MS);
   room.botTimer = setTimeout(() => {
     room.botTimer = null;
     if (room.phase !== 'playing' || roomStatus(room).over) return;
     // Chaos Mode: the bot may use an item or ability before its move.
+    const botColor = room.state.turn;
     const action = chooseBotChaosAction(room.state);
     if (action) {
-      const used = useChaos(room.state, room.state.turn, action);
+      const used = useChaos(room.state, botColor, action);
       if (used.state) {
         room.state = used.state;
+        if (used.endsTurn) room.busyUntil = Date.now() + GAMBLE_WHEEL_MS + 300;
         broadcast(room);
+        // An ability that used the bot's turn (Gamble) means it must not also move.
+        if (room.state.turn !== botColor) return scheduleBotMove(room);
       }
     }
     const move = chooseBotMove(room.state, room.botMode);
@@ -193,7 +204,7 @@ function scheduleBotMove(room) {
     playMove(room, move);
     broadcast(room);
     scheduleBotMove(room);
-  }, BOT_DELAY_MS);
+  }, delay);
 }
 
 function handleMessage(ws, msg) {
@@ -211,6 +222,7 @@ function handleMessage(ws, msg) {
       botMode: 'medium',
       botOwner: null,
       chaosOn: false,
+      busyUntil: 0,
       botTimer: null,
       cleanupTimer: null,
     };
@@ -324,6 +336,7 @@ function handleMessage(ws, msg) {
       if (room.phase !== 'playing') return err(ws, 'Game has not started');
       if (roomStatus(room).over) return err(ws, 'Game is over');
       if (room.state.turn !== color) return err(ws, 'Not your turn');
+      if (wheelBusy(room)) return err(ws, 'Wait for the wheel to stop.');
       const move = findLegalMove(room.state, Number(msg.from), Number(msg.to), msg.promo, Boolean(msg.tele), Boolean(msg.hp), Boolean(msg.jump), Boolean(msg.possess), Boolean(msg.leave), msg.hulkAction);
       if (!move) return err(ws, 'Illegal move');
       playMove(room, move);
@@ -334,10 +347,14 @@ function handleMessage(ws, msg) {
     case 'chaos': {
       if (room.phase !== 'playing') return err(ws, 'Game has not started');
       if (roomStatus(room).over) return err(ws, 'Game is over');
+      if (wheelBusy(room)) return err(ws, 'Wait for the wheel to stop.');
       const used = useChaos(room.state, color, msg);
       if (used.error) return err(ws, used.error);
       room.state = used.state;
-      return broadcast(room);
+      if (used.endsTurn) room.busyUntil = Date.now() + GAMBLE_WHEEL_MS + 300;
+      broadcast(room);
+      // Gamble uses the turn, so the bot (if it is next) has to be woken up.
+      return scheduleBotMove(room);
     }
 
     case 'resign': {
@@ -353,6 +370,7 @@ function handleMessage(ws, msg) {
       room.phase = 'lobby';
       room.state = null;
       room.over = null;
+      room.busyUntil = 0;
       for (const c of ['w', 'b']) {
         const s = room.seats[c];
         if (s.bot) s.layout = null; // the bot keeps the army its owner picked

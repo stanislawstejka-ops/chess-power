@@ -58,11 +58,20 @@ function simulate(seed, fancy) {
         const second = chaosTargets(st, color, 'swap', action.a);
         action.b = second[Math.floor(rng() * second.length)];
       }
+      if (action.name === 'gamble') {
+        action.bet = targets.filter(() => rng() < 0.35);
+        action.pick = rng() < 0.5 ? 'red' : 'black';
+      }
       const before = st;
       const res = useChaos(st, color, action, rng);
       if (res.state) {
         usedActions++;
         st = res.state;
+        if (action.name === 'gamble') {
+          // The turn is used. (Only a pending Banana Peel "lose a turn" can hand it straight back.)
+          if (!before.chaos.skip[other(color)]) assert.equal(st.turn, other(color), `gamble did not use the turn (seed ${seed})`);
+          assert.ok(!inCheck(st.board, other(color)), `gamble gave check (seed ${seed})`);
+        }
         assert.equal(kings(st.board), kings(before.board), `${action.name} moved or removed a King (seed ${seed})`);
         assert.ok(legalMoves(st).length > 0, `no legal moves after ${action.name} (seed ${seed})`);
         for (const c of ['w', 'b']) {
@@ -150,4 +159,125 @@ test('the bot only picks actions that useChaos accepts', () => {
     }
   }
   assert.ok(picked > 0, 'the bot picked at least one action');
+});
+
+// ----- Gamble: bet pieces on RED or BLACK -----
+
+// A random source whose first draw is fixed: 0.1 makes the gamble win, 0.9 makes it lose.
+function rigged(first, seed = 5) {
+  const rest = seeded(seed);
+  let used = false;
+  return () => (used ? rest() : ((used = true), first));
+}
+const count = (st, c, t) => st.board.filter((p) => p && p.c === c && p.t === t).length;
+const gambleGame = (rng = seeded(1)) => {
+  const st = newGame(rng, false);
+  st.chaos.inv.w.abilities = ['gamble'];
+  return st;
+};
+
+test('Gamble win: bet pieces stay, one extra copy of each spawns, the turn is used', () => {
+  const st = gambleGame();
+  const action = { kind: 'ability', name: 'gamble', bet: [48, 57], pick: 'red' }; // a2 Pawn, b1 Knight
+  const res = useChaos(st, 'w', action, rigged(0.1));
+  assert.ok(res.state, res.error);
+  const after = res.state;
+  assert.equal(count(after, 'w', 'p'), count(st, 'w', 'p') + 1);
+  assert.equal(count(after, 'w', 'n'), count(st, 'w', 'n') + 1);
+  assert.equal(after.board[48]?.t, 'p');
+  assert.equal(after.board[57]?.t, 'n');
+  assert.equal(after.turn, 'b');
+  assert.equal(after.chaos.wheel.win, true);
+  assert.equal(after.chaos.wheel.result, 'red');
+  assert.equal(after.chaos.wheel.spawned.length, 2);
+  assert.ok(!after.chaos.inv.w.abilities.includes('gamble'), 'the ability is used up');
+  assert.ok(!inCheck(after.board, 'b'), 'copies must not give check');
+  assert.equal(kings(after.board), kings(st.board));
+  assert.equal(new Set(after.board.filter(Boolean).map((p) => p.id)).size, after.board.filter(Boolean).length, 'piece ids are unique');
+});
+
+test('Gamble loss: bet pieces are removed and the turn is used', () => {
+  const st = gambleGame();
+  const res = useChaos(st, 'w', { kind: 'ability', name: 'gamble', bet: [48, 57], pick: 'red' }, rigged(0.9));
+  assert.ok(res.state, res.error);
+  const after = res.state;
+  assert.equal(count(after, 'w', 'p'), count(st, 'w', 'p') - 1);
+  assert.equal(count(after, 'w', 'n'), count(st, 'w', 'n') - 1);
+  assert.equal(after.board[48], null);
+  assert.equal(after.board[57], null);
+  assert.equal(after.turn, 'b');
+  assert.equal(after.chaos.wheel.win, false);
+  assert.equal(after.chaos.wheel.result, 'black');
+  assert.equal(count(after, 'b', 'p'), count(st, 'b', 'p'), 'the opponent loses nothing');
+});
+
+test('Gamble is a fair 50/50 and RED or BLACK makes no difference', () => {
+  let wins = 0;
+  const runs = 400;
+  for (let i = 0; i < runs; i++) {
+    const rng = seeded(1000 + i);
+    const res = useChaos(gambleGame(rng), 'w', { kind: 'ability', name: 'gamble', bet: [48], pick: i % 2 ? 'red' : 'black' }, rng);
+    if (res.state.chaos.wheel.win) wins++;
+  }
+  assert.ok(wins > runs * 0.4 && wins < runs * 0.6, `won ${wins} of ${runs}`);
+});
+
+test('Gamble refuses Kings, enemy pieces, empty bets, bad colours, bonus turns and check', () => {
+  const st = gambleGame();
+  const go = (extra, from = st) => useChaos(from, 'w', { kind: 'ability', name: 'gamble', pick: 'red', ...extra }, seeded(2));
+  assert.ok(go({ bet: [60] }).error, 'King');
+  assert.ok(go({ bet: [8] }).error, 'enemy piece');
+  assert.ok(go({ bet: [] }).error, 'empty bet');
+  assert.ok(go({ bet: [48], pick: 'green' }).error, 'colour');
+  assert.ok(go({ bet: [48], pick: undefined }).error, 'no colour');
+  assert.ok(go({ bet: [33] }).error, 'empty square');
+  assert.ok(go({ bet: [48] }, { ...st, bonusTurn: { remaining: 2, requireKing: false } }).error, 'bonus turn');
+  // White King on e1 attacked by a Black Rook on e8 with nothing in between: in check.
+  const check = initChaos(initialState({ w: [[60, 'k'], [48, 'p']], b: [[4, 'r'], [0, 'k']] }), seeded(1));
+  check.chaos.inv.w.abilities = ['gamble'];
+  assert.ok(go({ bet: [48] }, check).error, 'in check');
+});
+
+test('Gamble refuses a bet whose loss would expose your King', () => {
+  // The White Rook on e2 shields the King from the Black Rook on e8. Betting it could lose it.
+  const st = initChaos(initialState({ w: [[60, 'k'], [52, 'r'], [48, 'p']], b: [[4, 'r'], [0, 'k']] }), seeded(1));
+  st.chaos.inv.w.abilities = ['gamble'];
+  for (const first of [0.1, 0.9]) {
+    const res = useChaos(st, 'w', { kind: 'ability', name: 'gamble', bet: [52], pick: 'red' }, rigged(first));
+    assert.ok(res.error && !res.state, 'a pinned piece cannot be bet, win or lose');
+  }
+  const ok = useChaos(st, 'w', { kind: 'ability', name: 'gamble', bet: [48], pick: 'red' }, rigged(0.9));
+  assert.ok(ok.state, 'a free piece can be bet');
+});
+
+test('Gamble copies never give check or stalemate the opponent', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const rng = seeded(seed);
+    const st = newGame(rng, seed % 2 === 0);
+    st.chaos.inv.w.abilities = ['gamble'];
+    const bet = chaosTargets(st, 'w', 'gamble');
+    const res = useChaos(st, 'w', { kind: 'ability', name: 'gamble', bet, pick: 'red' }, rigged(0.1, seed));
+    if (!res.state) continue;
+    assert.ok(!inCheck(res.state.board, 'b'), `copies gave check (seed ${seed})`);
+    assert.ok(!inCheck(res.state.board, 'w'));
+    assert.ok(legalMoves(res.state).length > 0, `opponent has no move (seed ${seed})`);
+    assert.equal(kings(res.state.board), kings(st.board));
+  }
+});
+
+test('the bot never moves after a turn-ending gamble', () => {
+  let gambles = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const rng = seeded(seed);
+    const st = gambleGame(rng);
+    st.chaos.inv.w.abilities = ['gamble'];
+    const action = chooseBotChaosAction(st, rng);
+    if (action?.name !== 'gamble') continue;
+    gambles++;
+    const res = useChaos(st, 'w', action, rng);
+    assert.ok(res.state, res.error);
+    assert.equal(res.endsTurn, true);
+    assert.equal(res.state.turn, 'b');
+  }
+  assert.ok(gambles > 0, 'the bot gambled at least once');
 });
