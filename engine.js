@@ -409,6 +409,7 @@ export function initialState(layouts) {
     pendingKingBonus: { w: false, b: false },
     bonusTurn: null,
     sequence: 0,
+    chaos: null,                        // set by initChaos() when Chaos Mode is on
   };
 }
 
@@ -852,15 +853,23 @@ export function applyMove(st, m) {
     pendingKingBonus,
     bonusTurn,
     sequence: (st.sequence ?? 0) + 1,
+    chaos: st.chaos ?? null,
   };
 }
 
 export function legalMoves(st) {
   const us = st.turn;
-  const legal = pseudoMoves(st, us).filter((m) => {
+  let legal = pseudoMoves(st, us).filter((m) => {
     const next = applyMove(st, m);
     return next && !inCheck(next.board, us);
   });
+  // Chaos: frozen pieces cannot move. The ice melts while your King is in check, and it never
+  // takes away your last legal move, so a freeze can never cause a checkmate or a stalemate.
+  if (st.chaos?.frozen?.length && legal.length && !inCheck(st.board, us)) {
+    const frozen = new Set(st.chaos.frozen.map((f) => f.id));
+    const free = legal.filter((m) => !frozen.has(st.board[m.from]?.id));
+    if (free.length) legal = free;
+  }
   if (!st.bonusTurn?.requireKing) return legal;
   if (st.bonusTurn.remaining === 1) return legal.filter((m) => st.board[m.from]?.t === 'k');
   const compatible = legal.filter((m) => {
@@ -899,6 +908,603 @@ export function pieceReach(t, sq, unlocked = false) {
   const st = initialState({ w: [[sq, t]], b: [] });
   if (unlocked) st.gojo.w = 2;
   return legalMoves(st).filter((m) => m.from === sq).map((m) => m.to);
+}
+
+// ----- Chaos mode -----
+// Random events, items and abilities. applyMove stays deterministic (the browser uses it to show legal
+// moves), so everything random happens on the server: chaosAfterMove() runs after each move and
+// useChaos() runs when a player uses an item or ability.
+// Every change goes through attempt(), which only accepts a position where no King was removed or moved
+// and no King is newly in check, and where the side to move still has a legal move.
+
+export const MAX_ITEMS = 2;
+export const MAX_ABILITIES = 2;
+export const CHAOS_INFO = {
+  // events
+  disco: { kind: 'event', icon: '🕺', name: 'Disco Ball', desc: 'Four squares light up. Pieces standing on them dance to a random empty neighbouring square.' },
+  lightning: { kind: 'event', icon: '⛈️', name: 'Lightning Storm', desc: 'Three random pieces are struck and teleport to random empty squares.' },
+  meteor: { kind: 'event', icon: '☄️', name: 'Meteor Shower', desc: 'Three squares become dangerous for 2 turns. Pieces on them, or landing on them, take 1 damage.' },
+  ice: { kind: 'event', icon: '🧊', name: 'Ice Age', desc: 'Pieces on four squares freeze for one of their owner\'s turns.' },
+  blackhole: { kind: 'event', icon: '🕳️', name: 'Black Hole', desc: 'Pulls pieces within 2 squares one step towards its center, for 2 turns.' },
+  // items
+  laser: { kind: 'item', icon: '🔦', name: 'Laser', target: true, desc: 'Removes an enemy piece (not the King) that one of your pieces sees in a straight line.', hint: 'Tap a highlighted enemy piece.' },
+  banana: { kind: 'item', icon: '🍌', name: 'Banana Peel', target: true, desc: 'Place on an empty square. The first enemy piece to land on it makes its owner lose a turn.', hint: 'Tap an empty square.' },
+  shield: { kind: 'item', icon: '🛡️', name: 'Shield', target: true, desc: 'Protects one of your pieces from the next special effect (lasts 4 of your turns).', hint: 'Tap one of your pieces.' },
+  potion: { kind: 'item', icon: '🧪', name: 'Magic Potion', desc: 'Random temporary bonus: Heal (+1 HP to your damaged pieces), Ward (immune to special effects, 3 turns) or Thaw (unfreeze, freeze-proof, 2 turns).' },
+  // abilities
+  freezePawns: { kind: 'ability', icon: '🥶', name: 'Freeze Pawns', desc: 'Freezes up to 3 random enemy Pawns for 2 of their turns.' },
+  gamble: { kind: 'ability', icon: '🎲', name: 'Gamble', desc: 'Coin flip: win an item or a Ward, or lose an item or 1 HP on one piece (never lethal).' },
+  swap: { kind: 'ability', icon: '🔀', name: 'Swap', target: true, desc: 'Exchanges two of your non-King pieces.', hint: 'Tap two of your pieces.' },
+  doubleMove: { kind: 'ability', icon: '⏩', name: 'Double Move', desc: 'Make two moves this turn.' },
+};
+const CHAOS_EVENTS = ['disco', 'lightning', 'meteor', 'ice', 'blackhole'];
+const ITEM_POOL = ['laser', 'laser', 'banana', 'banana', 'banana', 'shield', 'shield', 'shield', 'potion', 'potion', 'potion'];
+const ABILITY_POOL = ['freezePawns', 'gamble', 'swap', 'doubleMove'];
+const AREA_TURNS = { disco: 1, lightning: 1, meteor: 2, ice: 1, blackhole: 2 };
+const SHIELD_TURNS = 4;
+
+const sideName = (c) => (c === 'w' ? 'White' : 'Black');
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const range64 = Array.from({ length: 64 }, (_, i) => i);
+const rnd = (rng, n) => Math.floor(rng() * n);
+const pick = (rng, list) => list[rnd(rng, list.length)];
+function shuffle(rng, list) {
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = rnd(rng, i + 1);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+const cloneChaos = (ch) => JSON.parse(JSON.stringify(ch));
+// Pieces that special effects may move or hit: never Kings, Hulks, parts of a Hulk or possessed pieces.
+const chaosMovable = (p) => Boolean(p) && !isPart(p) && !isShadow(p) && p.t !== 'k' && p.t !== 'u' && !p.demon;
+const badPawnRow = (p, sq) => p.t === 'p' && (rowOf(sq) === 0 || rowOf(sq) === 7);
+
+// Call after initialState() to switch Chaos Mode on. Each side starts with one random ability.
+export function initChaos(st, rng = Math.random) {
+  const inv = {};
+  for (const c of ['w', 'b']) inv[c] = { items: [], abilities: [pick(rng, ABILITY_POOL)] };
+  return {
+    ...st,
+    chaos: {
+      timer: 3 + rnd(rng, 3),        // turns until the next event (3-5)
+      next: pick(rng, CHAOS_EVENTS),
+      area: [],                      // { kind, squares, left } – lit, dangerous, frozen or black-hole squares
+      frozen: [],                    // { id, owner, left } – left counts the owner's turns
+      shields: [],                   // { id, owner, left }
+      banana: [],                    // { sq, owner }
+      potions: [],                   // { owner, kind: 'ward' | 'thaw', left }
+      inv,                           // { w: { items, abilities }, b: ... }
+      abilityGrants: { w: 1, b: 1 },
+      skip: { w: 0, b: 0 },          // turns a side will lose
+      doubleActive: null,
+      eid: 0,
+      fx: null,                      // latest animation cue for the browser
+      log: ['Chaos Mode is on!'],
+    },
+  };
+}
+
+function note(ch, text, fx = null) {
+  ch.log.push(text);
+  if (ch.log.length > 6) ch.log.shift();
+  if (fx) ch.fx = { id: ++ch.eid, ...fx };
+}
+
+// A shield absorbs one effect (and is used up); a Ward potion blocks effects for a while.
+function blocked(ch, piece, kind) {
+  if (ch.potions.some((x) => x.owner === piece.c && (x.kind === 'ward' || (x.kind === 'thaw' && kind === 'freeze')))) return true;
+  const i = ch.shields.findIndex((s) => s.id === piece.id);
+  if (i < 0) return false;
+  ch.shields.splice(i, 1);
+  note(ch, `🛡️ A Shield absorbed the effect on a ${PIECE_NAMES[piece.t]}!`);
+  return true;
+}
+
+const kingSquares = (board) => board.reduce((out, p, i) => (p && p.t === 'k' ? [...out, i] : out), []).join();
+
+function fixCastling(st) {
+  const castling = { w: { ...st.castling.w }, b: { ...st.castling.b } };
+  for (const c of ['w', 'b']) {
+    const home = c === 'w' ? 60 : 4;
+    const kingHome = st.board[home]?.t === 'k' && st.board[home].c === c;
+    const rook = (sq) => st.board[sq]?.t === 'r' && st.board[sq].c === c;
+    castling[c].k = castling[c].k && kingHome && rook(home + 3);
+    castling[c].q = castling[c].q && kingHome && rook(home - 4);
+  }
+  return castling;
+}
+
+// A change is safe when Kings stay put, nobody's King is newly in check and the side to move can still move.
+function chaosSafe(before, after) {
+  if (kingSquares(before.board) !== kingSquares(after.board)) return false;
+  for (const c of ['w', 'b']) {
+    if (inCheck(after.board, c) && !inCheck(before.board, c)) return false;
+  }
+  return legalMoves(after).length > 0;
+}
+
+// Applies change(next) to a copy of st. Returns the new state, or null when the change was refused or unsafe.
+function attempt(st, change) {
+  const next = { ...st, board: st.board.slice(), chaos: cloneChaos(st.chaos) };
+  if (change(next) === false) return null;
+  if (next.board.some((p, i) => p?.id !== st.board[i]?.id)) next.ep = null;
+  next.castling = fixCastling(next);
+  return chaosSafe(st, next) ? next : null;
+}
+
+function damageOne(n, sq, kind) {
+  const root = rootSquare(n.board, sq);
+  const piece = n.board[root];
+  if (!piece || isShadow(piece) || piece.t === 'k') return false;
+  if (blocked(n.chaos, piece, kind)) return true;
+  const deaths = [];
+  const effects = [];
+  damagePiece(n.board, root, 1, effects, deaths);
+  evolveHulks(n.board, deaths, effects);
+  return true;
+}
+
+// Moves a piece to an empty square (unless it is protected, in which case only the shield is used up).
+function relocate(st, piece, to) {
+  const from = st.board.findIndex((p) => p && p.id === piece.id && !isPart(p));
+  if (from < 0 || st.board[to] || badPawnRow(piece, to)) return null;
+  return attempt(st, (n) => {
+    if (blocked(n.chaos, piece, 'event')) return true;
+    n.board[to] = n.board[from];
+    n.board[from] = null;
+    return true;
+  });
+}
+
+function neighbours(sq) {
+  return KING_D.map(([dr, df]) => [rowOf(sq) + dr, colOf(sq) + df]).filter(([r, f]) => inside(r, f)).map(([r, f]) => r * 8 + f);
+}
+
+function blackHolePull(st, center, rng) {
+  const near = [];
+  for (const sq of range64) {
+    const piece = st.board[sq];
+    const dist = Math.max(Math.abs(rowOf(sq) - rowOf(center)), Math.abs(colOf(sq) - colOf(center)));
+    if (chaosMovable(piece) && sq !== center && dist <= 2) near.push({ piece, dist, tie: rng() });
+  }
+  near.sort((a, b) => a.dist - b.dist || a.tie - b.tie);
+  let moved = 0;
+  for (const { piece } of near) {
+    const cur = st.board.findIndex((p) => p && p.id === piece.id && !isPart(p));
+    if (cur < 0) continue;
+    const to = (rowOf(cur) + Math.sign(rowOf(center) - rowOf(cur))) * 8 + colOf(cur) + Math.sign(colOf(center) - colOf(cur));
+    const res = relocate(st, piece, to);
+    if (res) {
+      if (res.board[to]?.id === piece.id) moved++;
+      st = res;
+    }
+  }
+  if (moved) note(st.chaos, `🕳️ The Black Hole pulled ${plural(moved, 'piece')} closer.`, { kind: 'blackhole', squares: [center] });
+  return st;
+}
+
+function fireEvent(st, kind, rng) {
+  let cur = st;
+  let marked = [];
+  let hits = 0;
+  let summary = '';
+  const withPiece = (pred) => range64.filter((sq) => pred(cur.board[sq]));
+
+  if (kind === 'disco') {
+    const dancers = shuffle(rng, withPiece(chaosMovable)).slice(0, 3);
+    const rest = shuffle(rng, range64.filter((sq) => !dancers.includes(sq))).slice(0, 4 - dancers.length);
+    marked = [...dancers, ...rest];
+    for (const sq of dancers) {
+      const piece = cur.board[sq];
+      if (!chaosMovable(piece)) continue;
+      for (const to of shuffle(rng, neighbours(sq).filter((s) => !cur.board[s]))) {
+        const res = relocate(cur, piece, to);
+        if (!res) continue;
+        if (res.board[to]?.id === piece.id) hits++;
+        cur = res;
+        break;
+      }
+    }
+    summary = `${plural(hits, 'piece')} danced.`;
+  } else if (kind === 'lightning') {
+    for (const struck of shuffle(rng, withPiece(chaosMovable)).slice(0, 3)) {
+      const piece = cur.board[struck];
+      if (!chaosMovable(piece)) continue;
+      for (const to of shuffle(rng, withPiece((p) => !p)).slice(0, 10)) {
+        const res = relocate(cur, piece, to);
+        if (!res) continue;
+        if (res.board[to]?.id === piece.id) {
+          hits++;
+          marked.push(to);
+        }
+        cur = res;
+        break;
+      }
+    }
+    summary = `${plural(hits, 'piece')} teleported.`;
+  } else if (kind === 'meteor') {
+    const free = (p) => !p || (p.t !== 'k' && p.t !== 'v' && p.t !== 'x');
+    const hitSquares = shuffle(rng, withPiece((p) => p && free(p))).slice(0, 2);
+    const others = shuffle(rng, withPiece(free).filter((sq) => !hitSquares.includes(sq))).slice(0, 3 - hitSquares.length);
+    marked = [...hitSquares, ...others];
+    for (const sq of marked) {
+      if (!cur.board[sq]) continue;
+      const res = attempt(cur, (n) => damageOne(n, sq, 'event'));
+      if (res) {
+        cur = res;
+        hits++;
+      }
+    }
+    summary = `${plural(hits, 'piece')} hit.`;
+  } else if (kind === 'ice') {
+    const targets = shuffle(rng, withPiece(chaosMovable)).slice(0, 3);
+    const rest = shuffle(rng, range64.filter((sq) => !targets.includes(sq))).slice(0, 4 - targets.length);
+    marked = [...targets, ...rest];
+    for (const sq of targets) {
+      const res = attempt(cur, (n) => {
+        const piece = n.board[sq];
+        if (!chaosMovable(piece)) return false;
+        if (blocked(n.chaos, piece, 'freeze')) return true;
+        const existing = n.chaos.frozen.find((f) => f.id === piece.id);
+        if (existing) existing.left = Math.max(existing.left, 1);
+        else n.chaos.frozen.push({ id: piece.id, owner: piece.c, left: 1 });
+        hits++;
+        return true;
+      });
+      if (res) cur = res;
+    }
+    summary = `${plural(hits, 'piece')} frozen.`;
+  } else if (kind === 'blackhole') {
+    const empty = withPiece((p) => !p);
+    const central = empty.filter((sq) => rowOf(sq) >= 2 && rowOf(sq) <= 5 && colOf(sq) >= 2 && colOf(sq) <= 5);
+    const center = pick(rng, central.length ? central : empty);
+    if (center === undefined) return st;
+    marked = [center];
+    cur = blackHolePull(cur, center, rng);
+    summary = `It lingers on ${sqName(center)}.`;
+  }
+
+  if (AREA_TURNS[kind] && marked.length) cur.chaos.area.push({ kind, squares: marked, left: AREA_TURNS[kind] });
+  note(cur.chaos, `${CHAOS_INFO[kind].icon} ${CHAOS_INFO[kind].name}! ${summary}`, { kind, squares: marked });
+  return cur;
+}
+
+// Effects of the move itself: Banana Peels and Meteor squares.
+function landing(st, move, mover) {
+  const regular = !move.shot && !move.hp && !move.jump && !move.possess && !move.leave && !move.hulkJump && !move.hulkSmash;
+  const piece = st.board[move.to];
+  if (!regular || !piece || piece.c !== mover) return st;
+  const ch = st.chaos;
+  const peel = ch.banana.findIndex((b) => b.sq === move.to && b.owner !== mover);
+  if (peel >= 0) {
+    ch.banana.splice(peel, 1);
+    ch.skip[mover] += 1;
+    note(ch, `🍌 ${sideName(mover)} slipped on a Banana Peel and will lose a turn!`, { kind: 'banana', squares: [move.to] });
+  }
+  if (piece.t !== 'k' && ch.area.some((a) => a.kind === 'meteor' && a.squares.includes(move.to))) {
+    const res = attempt(st, (n) => damageOne(n, move.to, 'event'));
+    if (res) {
+      note(res.chaos, `☄️ A ${PIECE_NAMES[piece.t]} landed in a meteor zone and took damage!`, { kind: 'meteor', squares: [move.to] });
+      return res;
+    }
+  }
+  return st;
+}
+
+// Bookkeeping when `mover` finishes a turn: effect durations, the event timer and item/ability grants.
+function flipTick(st, mover, rng) {
+  let ch = st.chaos;
+  const alive = new Set(st.board.filter((p) => p && !isPart(p) && !isShadow(p)).map((p) => p.id));
+  const ticks = (list) => list.filter((x) => (x.id === undefined || alive.has(x.id)) && !(x.owner === mover && --x.left <= 0));
+  ch.frozen = ticks(ch.frozen);
+  ch.shields = ticks(ch.shields);
+  ch.potions = ticks(ch.potions);
+  const holes = [];
+  ch.area = ch.area.filter((a) => {
+    a.left -= 1;
+    if (a.left > 0 && a.kind === 'blackhole') holes.push(a.squares[0]);
+    return a.left > 0;
+  });
+  for (const center of holes) st = blackHolePull(st, center, rng);
+
+  ch = st.chaos;
+  ch.timer -= 1;
+  if (ch.timer <= 0) {
+    const kind = ch.next;
+    ch.timer = 3 + rnd(rng, 3);
+    ch.next = pick(rng, CHAOS_EVENTS);
+    st = fireEvent(st, kind, rng);
+    ch = st.chaos;
+  }
+
+  const turns = st.turnCount?.[mover] ?? 0;
+  const inv = ch.inv[mover];
+  if (turns >= 3 && turns % 4 === 3 && inv.items.length < MAX_ITEMS) {
+    const item = pick(rng, ITEM_POOL);
+    inv.items.push(item);
+    note(ch, `🎁 ${sideName(mover)} found a ${CHAOS_INFO[item].name}.`);
+  }
+  if (turns === 8 && ch.abilityGrants[mover] < MAX_ABILITIES && inv.abilities.length < MAX_ABILITIES) {
+    const ability = pick(rng, ABILITY_POOL.filter((a) => !inv.abilities.includes(a)));
+    inv.abilities.push(ability);
+    ch.abilityGrants[mover] += 1;
+    note(ch, `✨ ${sideName(mover)} gained a second ability.`);
+  }
+  return st;
+}
+
+// Run by the server after every applyMove(). `before` is the state the move was played from.
+export function chaosAfterMove(before, after, move, rng = Math.random) {
+  if (!after.chaos) return after;
+  const mover = before.turn;
+  let st = { ...after, chaos: cloneChaos(after.chaos) };
+  st = landing(st, move, mover);
+
+  let flipped = st.turn !== mover;
+  if (!flipped) {
+    // Mid-turn (Double Move or a Hulk bonus): en passant belongs to the finished turn only.
+    st = { ...st, ep: null };
+    if (st.chaos.doubleActive === mover && legalMoves(st).length === 0) {
+      // No second move is possible, so the turn simply ends.
+      st = { ...st, turn: opponent(mover), bonusTurn: null, turnCount: { ...st.turnCount, [mover]: (st.turnCount[mover] ?? 0) + 1 } };
+      flipped = true;
+    }
+  }
+  if (!flipped) return st;
+
+  st.chaos.doubleActive = null;
+  if (gameStatus(st).over) return st;
+  st = flipTick(st, mover, rng);
+
+  const next = st.turn;
+  if (st.chaos.skip[next] > 0) {
+    const other = opponent(next);
+    st.chaos.skip[next] -= 1;
+    const canSkip = !st.bonusTurn && !inCheck(st.board, next) && legalMoves({ ...st, turn: other }).length > 0;
+    if (canSkip) {
+      st = { ...st, turn: other, turnCount: { ...st.turnCount, [next]: (st.turnCount[next] ?? 0) + 1 } };
+      note(st.chaos, `⏭️ ${sideName(next)} loses a turn!`);
+      if (!gameStatus(st).over) st = flipTick(st, next, rng);
+    } else {
+      note(st.chaos, '🍌 The Banana Peel had no effect.');
+    }
+  }
+  return st;
+}
+
+// ----- items and abilities -----
+
+// The nearest piece of `color` that sees `target` along a straight line, or null.
+function laserShooter(board, color, target) {
+  let best = null;
+  let bestDist = 99;
+  for (const [dr, df] of [...BISHOP_D, ...ROOK_D]) {
+    let r = rowOf(target) + dr;
+    let f = colOf(target) + df;
+    for (let dist = 1; inside(r, f); dist++, r += dr, f += df) {
+      const idx = r * 8 + f;
+      if (!board[idx] || isShadow(board[idx])) continue;
+      const root = rootSquare(board, idx);
+      if (root === target) continue;
+      if (board[root].c === color && dist < bestDist) {
+        best = root;
+        bestDist = dist;
+      }
+      break;
+    }
+  }
+  return best;
+}
+
+const swappable = (board, a, b) => !badPawnRow(board[a], b) && !badPawnRow(board[b], a);
+
+// Squares a player can pick for a targeted item or ability. `first` is the first Swap pick.
+export function chaosTargets(st, color, name, first = null) {
+  const out = [];
+  if (!st.chaos) return out;
+  for (const sq of range64) {
+    const piece = st.board[sq];
+    if (name === 'banana') {
+      if (!piece && !st.chaos.banana.some((b) => b.sq === sq)) out.push(sq);
+    } else if (!piece || isPart(piece) || isShadow(piece)) {
+      continue;
+    } else if (name === 'laser') {
+      if (piece.c !== color && piece.t !== 'k' && laserShooter(st.board, color, sq) !== null) out.push(sq);
+    } else if (name === 'shield') {
+      if (piece.c === color && piece.t !== 'k' && !st.chaos.shields.some((s) => s.id === piece.id)) out.push(sq);
+    } else if (name === 'swap') {
+      if (piece.c === color && chaosMovable(piece) && sq !== first && (first === null || swappable(st.board, first, sq))) out.push(sq);
+    }
+  }
+  return out;
+}
+
+const UNSAFE = { error: 'That would put a King in danger, so it is not allowed.' };
+
+const USE = {
+  laser(st, color, a) {
+    const target = Number.isInteger(a.to) ? rootSquare(st.board, a.to) : -1;
+    const piece = st.board[target];
+    if (!piece || isShadow(piece) || piece.c === color || piece.t === 'k') return { error: 'The Laser needs an enemy piece (not the King).' };
+    const from = laserShooter(st.board, color, target);
+    if (from === null) return { error: 'None of your pieces has a straight, clear line to that piece.' };
+    const next = attempt(st, (n) => {
+      if (blocked(n.chaos, piece, 'laser')) {
+        note(n.chaos, `🔦 ${sideName(color)}'s Laser was blocked!`, { kind: 'laser', from, to: target, squares: [target] });
+        return true;
+      }
+      const deaths = [];
+      removePiece(n.board, target, deaths);
+      evolveHulks(n.board, deaths, []);
+      note(n.chaos, `🔦 ${sideName(color)} fired the Laser and destroyed a ${PIECE_NAMES[piece.t]} on ${sqName(target)}!`, { kind: 'laser', from, to: target, squares: [target] });
+      return true;
+    });
+    return next ? { state: next } : UNSAFE;
+  },
+
+  banana(st, color, a) {
+    if (!chaosTargets(st, color, 'banana').includes(a.sq)) return { error: 'Place the Banana Peel on an empty square.' };
+    const next = attempt(st, (n) => {
+      n.chaos.banana.push({ sq: a.sq, owner: color });
+      note(n.chaos, `🍌 ${sideName(color)} dropped a Banana Peel on ${sqName(a.sq)}.`, { kind: 'banana', squares: [a.sq] });
+    });
+    return next ? { state: next } : UNSAFE;
+  },
+
+  shield(st, color, a) {
+    if (!chaosTargets(st, color, 'shield').includes(a.sq)) return { error: 'Shield one of your own pieces (not the King).' };
+    const next = attempt(st, (n) => {
+      n.chaos.shields.push({ id: n.board[a.sq].id, owner: color, left: SHIELD_TURNS });
+      note(n.chaos, `🛡️ ${sideName(color)} shielded the piece on ${sqName(a.sq)}.`, { kind: 'shield', squares: [a.sq] });
+    });
+    return next ? { state: next } : UNSAFE;
+  },
+
+  potion(st, color, a, rng) {
+    const damaged = (p) => p && !isPart(p) && !isShadow(p) && p.c === color && p.hp < maxHpFor(p.t);
+    const kind = pick(rng, st.board.some(damaged) ? ['heal', 'ward', 'thaw'] : ['ward', 'thaw']);
+    const next = attempt(st, (n) => {
+      const ch = n.chaos;
+      let squares = [];
+      let text;
+      if (kind === 'heal') {
+        n.board.forEach((p, i) => {
+          if (!damaged(p)) return;
+          n.board[i] = { ...p, hp: Math.min(maxHpFor(p.t), p.hp + 1) };
+          squares.push(i);
+        });
+        text = 'Heal: +1 HP for each damaged piece.';
+      } else if (kind === 'ward') {
+        ch.potions.push({ owner: color, kind: 'ward', left: 3 });
+        text = 'Ward: immune to special effects for 3 turns.';
+      } else {
+        ch.frozen = ch.frozen.filter((f) => f.owner !== color);
+        ch.potions.push({ owner: color, kind: 'thaw', left: 2 });
+        text = 'Thaw: unfrozen and freeze-proof for 2 turns.';
+      }
+      note(ch, `🧪 ${sideName(color)} drank a potion. ${text}`, { kind: 'potion', squares });
+    });
+    return next ? { state: next } : UNSAFE;
+  },
+
+  freezePawns(st, color, a, rng) {
+    const enemy = opponent(color);
+    const pawns = range64.filter((sq) => st.board[sq]?.t === 'p' && st.board[sq].c === enemy && !st.board[sq].demon);
+    if (!pawns.length) return { error: 'The enemy has no Pawns to freeze.' };
+    const chosen = shuffle(rng, pawns).slice(0, 3);
+    let frozen = 0;
+    const next = attempt(st, (n) => {
+      for (const sq of chosen) {
+        const piece = n.board[sq];
+        if (blocked(n.chaos, piece, 'freeze')) continue;
+        const existing = n.chaos.frozen.find((f) => f.id === piece.id);
+        if (existing) existing.left = Math.max(existing.left, 2);
+        else n.chaos.frozen.push({ id: piece.id, owner: enemy, left: 2 });
+        frozen++;
+      }
+      note(n.chaos, `🥶 ${sideName(color)} froze ${plural(frozen, 'enemy Pawn')} for 2 turns.`, { kind: 'ice', squares: chosen });
+    });
+    return next ? { state: next } : UNSAFE;
+  },
+
+  gamble(st, color, a, rng) {
+    const win = rng() < 0.5;
+    const next = attempt(st, (n) => {
+      const ch = n.chaos;
+      const inv = ch.inv[color];
+      let text;
+      const squares = [];
+      if (win) {
+        if (rng() < 0.5 && inv.items.length < MAX_ITEMS) {
+          const item = pick(rng, ITEM_POOL);
+          inv.items.push(item);
+          text = `won a ${CHAOS_INFO[item].name}!`;
+        } else {
+          ch.potions.push({ owner: color, kind: 'ward', left: 2 });
+          text = 'won a Ward: immune to special effects for 2 turns!';
+        }
+      } else if (inv.items.length && rng() < 0.5) {
+        const [lost] = inv.items.splice(rnd(rng, inv.items.length), 1);
+        text = `lost a ${CHAOS_INFO[lost].name}.`;
+      } else {
+        const hurt = shuffle(rng, range64.filter((sq) => n.board[sq]?.c === color && chaosMovable(n.board[sq]) && n.board[sq].hp > 1))[0];
+        if (hurt === undefined) {
+          text = 'had a lucky escape.';
+        } else {
+          n.board[hurt] = { ...n.board[hurt], hp: n.board[hurt].hp - 1 };
+          squares.push(hurt);
+          text = `lost 1 HP on the piece at ${sqName(hurt)}.`;
+        }
+      }
+      note(ch, `🎲 ${sideName(color)} gambled and ${text}`, { kind: win ? 'gamble-win' : 'gamble-lose', squares });
+    });
+    return next ? { state: next } : UNSAFE;
+  },
+
+  swap(st, color, a) {
+    const ok = (sq) => Number.isInteger(sq) && st.board[sq]?.c === color && chaosMovable(st.board[sq]);
+    if (!ok(a.a) || !ok(a.b) || a.a === a.b) return { error: 'Pick two different non-King pieces of yours.' };
+    if (!swappable(st.board, a.a, a.b)) return { error: 'A Pawn cannot be swapped onto the first or last row.' };
+    const next = attempt(st, (n) => {
+      [n.board[a.a], n.board[a.b]] = [n.board[a.b], n.board[a.a]];
+      note(n.chaos, `🔀 ${sideName(color)} swapped the pieces on ${sqName(a.a)} and ${sqName(a.b)}.`, { kind: 'swap', squares: [a.a, a.b] });
+    });
+    return next ? { state: next } : UNSAFE;
+  },
+
+  doubleMove(st, color) {
+    if (st.bonusTurn) return { error: 'You already have bonus actions this turn.' };
+    const next = attempt(st, (n) => {
+      n.bonusTurn = { remaining: 2, requireKing: false };
+      n.chaos.doubleActive = color;
+      note(n.chaos, `⏩ ${sideName(color)} activated Double Move: two moves this turn!`, { kind: 'double', squares: [] });
+    });
+    return next ? { state: next } : UNSAFE;
+  },
+};
+
+// action = { kind: 'item' | 'ability', name, ...targets }. Returns { state } or { error }.
+export function useChaos(st, color, action, rng = Math.random) {
+  if (!st.chaos) return { error: 'Chaos Mode is off.' };
+  if (st.turn !== color) return { error: 'Not your turn.' };
+  if (st.bonusTurn?.requireKing) return { error: 'Finish your bonus King move first.' };
+  const listName = action?.kind === 'item' ? 'items' : action?.kind === 'ability' ? 'abilities' : null;
+  const info = CHAOS_INFO[action?.name];
+  if (!listName || !info || info.kind !== action.kind) return { error: 'Unknown item or ability.' };
+  if (!st.chaos.inv[color][listName].includes(action.name)) return { error: `You do not have ${info.name}.` };
+  const clean = { ...action };
+  for (const key of ['to', 'sq', 'a', 'b']) if (key in clean) clean[key] = Number(clean[key]);
+  const result = USE[action.name](st, color, clean, rng);
+  if (result.error) return result;
+  const list = result.state.chaos.inv[color][listName];
+  list.splice(list.indexOf(action.name), 1);
+  return result;
+}
+
+// A simple use of items and abilities for the bot. Returns an action for useChaos() or null.
+export function chooseBotChaosAction(st, rng = Math.random) {
+  const color = st.turn;
+  const inv = st.chaos?.inv[color];
+  if (!inv || st.bonusTurn || rng() < 0.4) return null;
+  const heaviest = (squares) => squares.sort((x, y) => VALUE[st.board[y].t] - VALUE[st.board[x].t])[0];
+  if (inv.items.includes('laser')) {
+    const target = heaviest(chaosTargets(st, color, 'laser'));
+    if (target !== undefined) return { kind: 'item', name: 'laser', to: target };
+  }
+  if (inv.items.includes('shield')) {
+    const own = heaviest(chaosTargets(st, color, 'shield'));
+    if (own !== undefined) return { kind: 'item', name: 'shield', sq: own };
+  }
+  if (inv.items.includes('potion')) return { kind: 'item', name: 'potion' };
+  if (inv.items.includes('banana')) {
+    const spots = chaosTargets(st, color, 'banana');
+    if (spots.length) return { kind: 'item', name: 'banana', sq: pick(rng, spots) };
+  }
+  if (inv.abilities.includes('freezePawns')) return { kind: 'ability', name: 'freezePawns' };
+  if (inv.abilities.includes('gamble')) return { kind: 'ability', name: 'gamble' };
+  return null;
 }
 
 // ----- bot -----

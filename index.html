@@ -484,8 +484,138 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   .game-layout .ability { grid-column: 1; grid-row: 3; }
   .game-layout .controls { grid-column: 1; grid-row: 4; }
   .game-layout > .panel { grid-column: 2; max-width: none; }
+  .game-layout:has(.chaos:not(.hidden)) { grid-template-rows: auto auto auto auto 1fr; }
+  .game-layout .chaos { grid-column: 2; grid-row: 2 / 6; width: 100%; }
   .players { flex-direction: row; align-items: flex-start; max-width: 960px; }
   .players > .panel { flex: 1; }
+}
+
+/* ----- Chaos Mode ----- */
+.chaos { display: flex; flex-direction: column; gap: 10px; width: min(94vw, 560px); }
+.chaos .panel { max-width: none; padding: 12px; }
+.chaos h3 { margin: 0 0 8px; font-size: 1rem; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cx-meter { border: 1px solid #5a4d42; }
+.cx-meter.warn { border-color: #f97316; animation: cx-pulse 1s ease-in-out infinite; }
+@keyframes cx-pulse { 50% { box-shadow: 0 0 14px rgba(249, 115, 22, 0.75); } }
+.cx-bar { height: 6px; border-radius: 3px; background: #15110e; margin-top: 8px; overflow: hidden; }
+.cx-bar i { display: block; height: 100%; background: linear-gradient(90deg, #a855f7, #f97316); transition: width 0.4s; }
+.cx-hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid #f97316; }
+.cx-list, .cx-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cx-log { font-size: 0.85rem; color: var(--muted); }
+.cx-eff { display: flex; gap: 8px; align-items: center; font-size: 0.9rem; }
+.cx-eff .cx-ic { font-size: 1.2rem; }
+.cx-eff .cx-tx { flex: 1; min-width: 0; }
+.cx-dur { white-space: nowrap; font-size: 0.8rem; padding: 2px 8px; border-radius: 999px; background: #15110e; color: #ffd98a; }
+.cx-slots { display: flex; gap: 8px; }
+.cx-slot {
+  flex: 1;
+  min-height: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 6px;
+  text-align: center;
+  border: 1px solid #5a4d42;
+  border-radius: 10px;
+}
+.cx-slot.item { border-color: #3d7ea6; }
+.cx-slot.ability { border-color: #a855f7; }
+.cx-slot.empty { background: transparent; border-style: dashed; color: var(--muted); font-size: 0.85rem; }
+.cx-slot .cx-ic { font-size: 1.6rem; line-height: 1; }
+.cx-slot .cx-nm { font-weight: 700; font-size: 0.9rem; }
+.cx-slot .cx-ds { font-size: 0.68rem; color: var(--muted); line-height: 1.2; }
+.cx-slot.active { outline: 2px solid #f97316; background: #5a3a1e; }
+
+/* Marks and tints on the board */
+.sq .cx-mark { position: absolute; pointer-events: none; line-height: 1; z-index: 3; font-size: clamp(9px, 2.4vw, 16px); }
+.sq .cx-mark.corner { right: 2px; top: 1px; }
+.sq .cx-mark.peel { left: 2px; bottom: 0; font-size: clamp(12px, 3.6vw, 24px); }
+.sq .cx-mark.frozen { left: 2px; bottom: 1px; }
+.sq .cx-mark.shield { left: 2px; top: 1px; }
+.sq.cx-disco { animation: cx-disco 1.4s linear infinite; }
+@keyframes cx-disco {
+  0%, 100% { box-shadow: inset 0 0 0 100px rgba(255, 0, 170, 0.45); }
+  33% { box-shadow: inset 0 0 0 100px rgba(0, 200, 255, 0.45); }
+  66% { box-shadow: inset 0 0 0 100px rgba(255, 230, 0, 0.45); }
+}
+.sq.cx-lightning { box-shadow: inset 0 0 0 100px rgba(250, 204, 21, 0.4); }
+.sq.cx-meteor { box-shadow: inset 0 0 0 100px rgba(239, 68, 68, 0.4), inset 0 0 14px 3px #f97316; }
+.sq.cx-ice { box-shadow: inset 0 0 0 100px rgba(125, 211, 252, 0.4); }
+.sq.cx-hole { box-shadow: inset 0 0 0 100px rgba(30, 0, 60, 0.55), inset 0 0 16px 4px #7c3aed; }
+.sq.cx-frozen { box-shadow: inset 0 0 0 3px rgba(125, 211, 252, 0.95); }
+.sq.cx-frozen .piece { filter: drop-shadow(0 0 4px #7dd3fc) saturate(0.7); }
+.sq.cx-shielded { box-shadow: inset 0 0 0 3px rgba(250, 204, 21, 0.95); }
+.sq.cx-frozen.cx-shielded { box-shadow: inset 0 0 0 3px #7dd3fc, inset 0 0 0 6px #facc15; }
+.sq.cx-target::after, .sq.cx-target-piece::after {
+  content: "";
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  border: 4px solid #f97316;
+  box-shadow: 0 0 10px #f97316;
+  pointer-events: none;
+  animation: cx-ring 0.9s ease-in-out infinite alternate;
+}
+.sq.cx-target::after { inset: 22%; background: rgba(249, 115, 22, 0.35); }
+.sq.cx-first { background-image: radial-gradient(circle, rgba(250, 204, 21, 0.85), transparent 75%); }
+@keyframes cx-ring { to { transform: scale(0.88); opacity: 0.7; } }
+
+/* One-off animations */
+.sq[class*="cx-pop-"] { animation: cx-pop 1.2s ease-out; z-index: 5; }
+@keyframes cx-pop {
+  0% { transform: scale(1); filter: brightness(2.4); }
+  30% { transform: scale(1.18); }
+  100% { transform: scale(1); filter: none; }
+}
+.sq.cx-pop-blackhole .piece { animation: cx-spin 1.2s ease-out; }
+@keyframes cx-spin { from { transform: rotate(540deg) scale(0.3); } to { transform: none; } }
+.cx-toast {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  z-index: 8;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: clamp(16px, 4.5vw, 26px);
+  color: #fff;
+  white-space: nowrap;
+  background: rgba(20, 14, 28, 0.88);
+  border: 2px solid #f97316;
+  box-shadow: 0 0 24px rgba(249, 115, 22, 0.8);
+  pointer-events: none;
+  animation: cx-toast 2.2s ease-out forwards;
+}
+.cx-toast.small { padding: 6px 12px; animation-duration: 1.4s; }
+.cx-toast.disco { border-color: #ec4899; box-shadow: 0 0 24px #ec4899; }
+.cx-toast.lightning { border-color: #facc15; box-shadow: 0 0 24px #facc15; }
+.cx-toast.meteor { border-color: #ef4444; box-shadow: 0 0 24px #ef4444; }
+.cx-toast.ice { border-color: #7dd3fc; box-shadow: 0 0 24px #7dd3fc; }
+.cx-toast.blackhole { border-color: #7c3aed; box-shadow: 0 0 24px #7c3aed; }
+@keyframes cx-toast {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+  15% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+  25% { transform: translate(-50%, -50%) scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -90%) scale(1); }
+}
+.cx-beam {
+  position: absolute;
+  height: 6px;
+  border-radius: 3px;
+  z-index: 7;
+  pointer-events: none;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, #fff, #ef4444 40%, #fecaca);
+  box-shadow: 0 0 12px 3px rgba(239, 68, 68, 0.9);
+  animation: cx-beam 0.8s ease-out forwards;
+}
+@keyframes cx-beam {
+  0% { transform: rotate(var(--ang)) scaleX(0); opacity: 1; }
+  35% { transform: rotate(var(--ang)) scaleX(1); opacity: 1; }
+  100% { transform: rotate(var(--ang)) scaleX(1); opacity: 0; }
 }
   </style>
 </head>
@@ -519,6 +649,7 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
       </div>
       <div id="info-lobby" class="panel info"></div>
       <div id="bot-box" class="panel"></div>
+      <div id="chaos-lobby" class="panel"></div>
       <div class="controls">
         <button id="ready-btn" class="primary">Ready</button>
         <button id="start-btn" class="primary">Start a game</button>
@@ -539,6 +670,7 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
           </div>
         </div>
         <div id="ability" class="ability hidden"></div>
+        <div id="chaos" class="chaos hidden"></div>
         <div class="controls">
           <button id="resign-btn" class="danger">Resign</button>
           <button id="newgame-btn" class="primary hidden">Back to lobby</button>
@@ -554,7 +686,7 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
   </main>
 
   <script type="module">
-  import { legalMoves, PIECE_NAMES, PIECE_INFO, COSTS, BUDGET, rowOf, colOf, validateArmy, pieceReach, hasDid, maxHpFor, rootSquare } from '/engine.js';
+  import { legalMoves, PIECE_NAMES, PIECE_INFO, COSTS, BUDGET, rowOf, colOf, validateArmy, pieceReach, hasDid, maxHpFor, rootSquare, sqName, chaosTargets, CHAOS_INFO, MAX_ITEMS, MAX_ABILITIES } from '/engine.js';
 
 // One simple shape per piece type. Shapes are built from basic SVG primitives; colour comes from the side.
 const ICON = {
@@ -609,6 +741,8 @@ const el = {
   panels: { w: $('panel-w'), b: $('panel-b') },
   infoLobby: $('info-lobby'),
   botBox: $('bot-box'),
+  chaosLobby: $('chaos-lobby'),
+  chaos: $('chaos'),
   readyBtn: $('ready-btn'),
   startBtn: $('start-btn'),
   copyBtn: $('copy-btn'),
@@ -643,6 +777,9 @@ let demonMode = false;
 let hulkMode = false;
 let hpAim = null;           // Gojo: square currently aimed at (second tap fires)
 let animating = false;      // Hollow Purple animation in progress (board input locked)
+let chaosMode = null;       // Chaos: item/ability waiting for a board target: { kind, name, first }
+let seenFx = 0;             // Chaos: id of the last animation cue that was played
+let fxPrimed = false;       // Chaos: false until the first state of a game has been seen (no replay after reload)
 const pendingViews = [];
 
 const myColor = () => view.color;
@@ -691,7 +828,9 @@ function commitView(msg) {
     demonMode = false;
     hulkMode = false;
     hpAim = null;
+    chaosMode = null;
   }
+  if (msg.phase === 'lobby' || !msg.state?.chaos) fxPrimed = false;
   render();
 }
 
@@ -869,6 +1008,7 @@ function renderLobby() {
 
   for (const color of ['w', 'b']) renderPanel(color);
   renderBotBox();
+  renderChaosLobby();
   renderInfo();
 
   const me = view.seats[myColor()];
@@ -975,6 +1115,8 @@ el.lobby.addEventListener('click', (event) => {
     send({ type: 'addBot', mode: document.querySelector('[data-action="bot-mode-new"]').value });
   } else if (action === 'remove-bot') {
     send({ type: 'removeBot' });
+  } else if (action === 'toggle-chaos') {
+    send({ type: 'setChaos', value: !view.chaosOn });
   }
 });
 
@@ -1233,6 +1375,8 @@ function renderGame(stateOverride = null) {
     ? new Set(lineSquares(selected, hpAim)) : new Set();
   const kingInCheck = status.check ? state.board.findIndex((p) => p && p.t === 'k' && p.c === state.turn) : -1;
   const opponentConnected = view.seats[opponentOf(me)].connected;
+  const cx = state.chaos ? chaosBoardInfo(state) : null;
+  const cxTargets = cx && chaosMode && !animating ? new Set(chaosTargets(state, me, chaosMode.name, chaosMode.first)) : new Set();
 
   el.board.innerHTML = '';
   for (let d = 0; d < 64; d++) {
@@ -1263,6 +1407,7 @@ function renderGame(stateOverride = null) {
         cell.innerHTML = `${glyphHtml(piece.c, piece.t, `piece${giant ? ' giant-hulk' : ''}${upgraded ? ' upgraded-pawn' : ''}${piece.demon ? ' possessed-piece' : ''}`, piece.form || 0)}${hpBadgeHtml(piece)}`;
       }
     }
+    if (cx) addChaosMarks(cell, sq, root, piece, cx, cxTargets);
     if (d % 8 === 0) addCoord(cell, 'rank', String(8 - rowOf(sq)));
     if (Math.floor(d / 8) === 7) addCoord(cell, 'file', 'abcdefgh'[colOf(sq)]);
 
@@ -1273,6 +1418,9 @@ function renderGame(stateOverride = null) {
   renderAbility(state);
   el.status.textContent = gameStatusText(status, state, opponentConnected);
   el.status.classList.toggle('alert', !status.over && (!opponentConnected || status.check));
+  if (chaosMode && !animating) el.status.textContent = chaosHint();
+  renderChaos(state);
+  if (!stateOverride) checkChaosFx(state);
 
   el.resignBtn.classList.toggle('hidden', status.over);
   el.newgameBtn.classList.toggle('hidden', !status.over);
@@ -1739,6 +1887,270 @@ async function runHollowPurpleFx(prevState, last) {
   }
 }
 
+// ----- Chaos Mode: panels, board marks and animations -----
+
+const CX_AREA_CLASS = { disco: 'cx-disco', lightning: 'cx-lightning', meteor: 'cx-meteor', ice: 'cx-ice', blackhole: 'cx-hole' };
+const CX_FX_ICON = { banana: '🍌', laser: '🔦', shield: '🛡️', potion: '🧪', 'gamble-win': '🎲', 'gamble-lose': '🎲', swap: '🔀', double: '⏩' };
+const turnsText = (n) => `${n} turn${n === 1 ? '' : 's'}`;
+
+function renderChaosLobby() {
+  const host = myColor() === 'w';
+  const on = Boolean(view.chaosOn);
+  el.chaosLobby.innerHTML = `<div class="row"><span>🌪️ <strong>Chaos Mode</strong></span>
+    ${host ? `<button data-action="toggle-chaos" class="${on ? 'primary' : ''}">${on ? 'On' : 'Off'}</button>` : `<strong>${on ? 'On' : 'Off'}</strong>`}</div>
+    <p class="muted small" style="margin:6px 0 0">${on
+    ? 'Every 3–5 turns a random event shakes up the board. Each player starts with an ability and finds items as the game goes on. Kings are never touched.'
+    : host ? 'Classic rules only. Turn it on for random events, items and abilities.' : 'Only the host can change this.'}</p>`;
+}
+
+function chaosBoardInfo(state) {
+  const ch = state.chaos;
+  const area = new Map();
+  for (const a of ch.area) for (const sq of a.squares) area.set(sq, [...(area.get(sq) || []), a.kind]);
+  return {
+    area,
+    banana: new Map(ch.banana.map((b) => [b.sq, b.owner])),
+    frozen: new Set(ch.frozen.map((f) => f.id)),
+    shield: new Set(ch.shields.map((s) => s.id)),
+  };
+}
+
+function addChaosMarks(cell, sq, root, piece, cx, targets) {
+  for (const kind of cx.area.get(sq) || []) {
+    cell.classList.add(CX_AREA_CLASS[kind]);
+    cell.insertAdjacentHTML('beforeend', `<span class="cx-mark corner" title="${CHAOS_INFO[kind].name}">${CHAOS_INFO[kind].icon}</span>`);
+  }
+  if (cx.banana.has(sq)) {
+    cell.insertAdjacentHTML('beforeend', `<span class="cx-mark peel" title="Banana Peel set by ${COLOR_NAME[cx.banana.get(sq)]}">🍌</span>`);
+  }
+  if (piece && piece.t !== 'x' && sq === root) {
+    if (cx.frozen.has(piece.id)) {
+      cell.classList.add('cx-frozen');
+      cell.insertAdjacentHTML('beforeend', '<span class="cx-mark frozen" title="Frozen">❄️</span>');
+    }
+    if (cx.shield.has(piece.id)) {
+      cell.classList.add('cx-shielded');
+      cell.insertAdjacentHTML('beforeend', '<span class="cx-mark shield" title="Shielded">🛡️</span>');
+    }
+  }
+  if (targets.has(sq)) cell.classList.add(chaosMode?.name === 'banana' ? 'cx-target' : 'cx-target-piece');
+  if (chaosMode && chaosMode.first === sq) cell.classList.add('cx-first');
+}
+
+function chaosHint() {
+  if (chaosMode.name === 'swap') return chaosMode.first === null ? '🔀 Tap the first of your pieces to swap.' : '🔀 Now tap the second piece.';
+  const info = CHAOS_INFO[chaosMode.name];
+  return `${info.icon} ${info.hint}`;
+}
+
+function chaosPieceLabel(state, id) {
+  const sq = state.board.findIndex((p) => p && p.id === id && p.t !== 'v');
+  return sq < 0 ? null : `${PIECE_NAMES[state.board[sq].t]} ${sqName(sq)}`;
+}
+
+// Every active effect with its remaining duration, for the "Active effects" panel.
+function chaosEffects(state) {
+  const ch = state.chaos;
+  const out = [];
+  for (const a of ch.area) {
+    const info = CHAOS_INFO[a.kind];
+    const where = a.kind === 'blackhole' ? `centre ${sqName(a.squares[0])}` : a.squares.map(sqName).join(', ');
+    out.push({ icon: info.icon, title: info.name, detail: where, dur: turnsText(a.left) });
+  }
+  for (const f of ch.frozen) {
+    const label = chaosPieceLabel(state, f.id);
+    if (label) out.push({ icon: '🧊', title: 'Frozen', detail: `${label} (${COLOR_NAME[f.owner]})`, dur: turnsText(f.left) });
+  }
+  for (const s of ch.shields) {
+    const label = chaosPieceLabel(state, s.id);
+    if (label) out.push({ icon: '🛡️', title: 'Shield', detail: `${label} (${COLOR_NAME[s.owner]})`, dur: turnsText(s.left) });
+  }
+  for (const x of ch.potions) {
+    out.push(x.kind === 'ward'
+      ? { icon: '✨', title: 'Ward', detail: `${COLOR_NAME[x.owner]} is immune to effects`, dur: turnsText(x.left) }
+      : { icon: '🔥', title: 'Thaw', detail: `${COLOR_NAME[x.owner]} is freeze-proof`, dur: turnsText(x.left) });
+  }
+  for (const b of ch.banana) {
+    out.push({ icon: '🍌', title: 'Banana Peel', detail: `${sqName(b.sq)} (${COLOR_NAME[b.owner]}'s trap)`, dur: 'until stepped on' });
+  }
+  for (const c of ['w', 'b']) {
+    if (ch.skip[c] > 0) out.push({ icon: '⏭️', title: 'Lost turn', detail: COLOR_NAME[c], dur: ch.skip[c] === 1 ? 'next turn' : turnsText(ch.skip[c]) });
+  }
+  if (ch.doubleActive) out.push({ icon: '⏩', title: 'Double Move', detail: COLOR_NAME[ch.doubleActive], dur: 'this turn' });
+  return out;
+}
+
+function chaosSlotsHtml(state, kind) {
+  const me = myColor();
+  const list = state.chaos.inv[me][kind === 'item' ? 'items' : 'abilities'];
+  const max = kind === 'item' ? MAX_ITEMS : MAX_ABILITIES;
+  const canAct = !animating && !view.status.over && state.turn === me && !state.bonusTurn?.requireKing;
+  let html = '';
+  for (let i = 0; i < max; i++) {
+    const name = list[i];
+    if (!name) {
+      html += '<div class="cx-slot empty">empty</div>';
+      continue;
+    }
+    const info = CHAOS_INFO[name];
+    const active = chaosMode && chaosMode.name === name;
+    let usable = canAct;
+    if (usable && name === 'doubleMove' && state.bonusTurn) usable = false;
+    if (usable && info.target) usable = chaosTargets(state, me, name).length >= (name === 'swap' ? 2 : 1);
+    html += `<button class="cx-slot ${kind}${active ? ' active' : ''}" data-chaos="${kind}:${name}" ${usable || active ? '' : 'disabled'} title="${info.desc}">
+      <span class="cx-ic">${info.icon}</span><span class="cx-nm">${info.name}</span><span class="cx-ds">${info.desc}</span></button>`;
+  }
+  return html;
+}
+
+function renderChaos(state) {
+  const ch = state.chaos;
+  el.chaos.classList.toggle('hidden', !ch);
+  if (!ch) return;
+  const me = myColor();
+  const opp = opponentOf(me);
+  const next = CHAOS_INFO[ch.next];
+  const warn = ch.timer <= 1;
+  const meter = warn
+    ? `<strong>${next.icon} ${next.name}</strong> strikes after the next move!`
+    : `Next chaos event in <strong>${ch.timer}</strong> moves.`;
+  const effects = chaosEffects(state);
+  const effectsHtml = effects.length
+    ? `<ul class="cx-list">${effects.map((e) => `<li class="cx-eff"><span class="cx-ic">${e.icon}</span><span class="cx-tx"><strong>${e.title}</strong> <span class="muted">${e.detail}</span></span><span class="cx-dur">${e.dur}</span></li>`).join('')}</ul>`
+    : '<p class="muted small" style="margin:0">Nothing active right now.</p>';
+  el.chaos.innerHTML = `
+    <div class="panel cx-meter${warn ? ' warn' : ''}">🌪️ ${meter}<div class="cx-bar"><i style="width:${Math.min(100, (6 - ch.timer) * 20)}%"></i></div></div>
+    ${chaosMode ? `<div class="panel cx-hint"><span>${chaosHint()}</span><button data-chaos-cancel>Cancel</button></div>` : ''}
+    <div class="panel"><h3>Active effects <span class="muted small">1 turn = one player's move</span></h3>${effectsHtml}</div>
+    <div class="panel"><h3>🎒 Items <span class="muted small">${ch.inv[me].items.length}/${MAX_ITEMS}</span></h3>
+      <div class="cx-slots">${chaosSlotsHtml(state, 'item')}</div>
+      <p class="muted small" style="margin:6px 0 0">Single use, free before your move. Opponent holds ${ch.inv[opp].items.length}/${MAX_ITEMS}.</p></div>
+    <div class="panel"><h3>✨ Abilities <span class="muted small">${ch.inv[me].abilities.length}/${MAX_ABILITIES}</span></h3>
+      <div class="cx-slots">${chaosSlotsHtml(state, 'ability')}</div>
+      <p class="muted small" style="margin:6px 0 0">Single use. Opponent has ${ch.inv[opp].abilities.length}/${MAX_ABILITIES}.</p></div>
+    <div class="panel"><h3>Chaos log</h3><ul class="cx-log">${[...ch.log].reverse().map((line) => `<li>${line}</li>`).join('')}</ul></div>`;
+}
+
+function chaosUse(kind, name) {
+  const info = CHAOS_INFO[name];
+  selected = null;
+  hpMode = false;
+  jumpMode = false;
+  demonMode = false;
+  hulkMode = false;
+  hpAim = null;
+  if (info.target) {
+    chaosMode = chaosMode && chaosMode.name === name ? null : { kind, name, first: null };
+    renderGame();
+    return;
+  }
+  chaosMode = null;
+  send({ type: 'chaos', kind, name });
+  renderGame();
+}
+
+// A board square was tapped while an item or ability waits for its target.
+function chaosPick(sq, root) {
+  const mode = chaosMode;
+  const target = mode.name === 'banana' ? sq : root;
+  if (mode.name === 'swap' && target === mode.first) {
+    mode.first = null;
+    renderGame();
+    return;
+  }
+  if (!chaosTargets(view.state, myColor(), mode.name, mode.first).includes(target)) {
+    showGameAlert('Tap one of the highlighted squares, or press Cancel.');
+    return;
+  }
+  if (mode.name === 'swap' && mode.first === null) {
+    mode.first = target;
+    renderGame();
+    return;
+  }
+  const msg = { type: 'chaos', kind: mode.kind, name: mode.name };
+  if (mode.name === 'laser') msg.to = target;
+  else if (mode.name === 'swap') Object.assign(msg, { a: mode.first, b: target });
+  else msg.sq = target;
+  chaosMode = null;
+  send(msg);
+  renderGame();
+}
+
+el.chaos.addEventListener('click', (event) => {
+  if (event.target.closest('[data-chaos-cancel]')) {
+    chaosMode = null;
+    renderGame();
+    return;
+  }
+  const btn = event.target.closest('[data-chaos]');
+  if (!btn || btn.disabled || !view || view.phase !== 'playing' || animating) return;
+  const [kind, name] = btn.dataset.chaos.split(':');
+  chaosUse(kind, name);
+});
+
+// Plays each new animation cue once (not again after a reload or reconnect).
+function checkChaosFx(state) {
+  const fx = state.chaos?.fx;
+  if (!state.chaos) return;
+  if (!fxPrimed) {
+    fxPrimed = true;
+    seenFx = fx ? fx.id : 0;
+    return;
+  }
+  if (fx && fx.id !== seenFx) {
+    seenFx = fx.id;
+    playChaosFx(fx);
+  }
+}
+
+function playChaosFx(fx) {
+  const wrap = el.board.parentElement;
+  const flip = myColor() === 'b';
+  const cellOf = (sq) => el.board.children[flip ? 63 - sq : sq];
+  const info = CHAOS_INFO[fx.kind];
+  for (const sq of fx.squares || []) {
+    const cell = cellOf(sq);
+    if (!cell) continue;
+    const cls = `cx-pop-${fx.kind}`;
+    cell.classList.add(cls);
+    setTimeout(() => cell.classList.remove(cls), 1500);
+  }
+  if (info && info.kind === 'event') {
+    const toast = document.createElement('div');
+    toast.className = `cx-toast ${fx.kind}`;
+    toast.textContent = `${info.icon} ${info.name}`;
+    wrap.appendChild(toast);
+    setTimeout(() => toast.remove(), 2200);
+    if (fx.kind === 'meteor' || fx.kind === 'lightning') {
+      wrap.classList.add('shake');
+      setTimeout(() => wrap.classList.remove('shake'), 400);
+    }
+  } else if (fx.kind !== 'laser') {
+    const badge = document.createElement('div');
+    badge.className = 'cx-toast small';
+    badge.textContent = CX_FX_ICON[fx.kind] || info?.icon || '✨';
+    wrap.appendChild(badge);
+    setTimeout(() => badge.remove(), 1400);
+  }
+  if (fx.kind === 'laser' && fx.from != null) {
+    const a = cellOf(fx.from);
+    const b = cellOf(fx.to);
+    if (!a || !b) return;
+    const wr = wrap.getBoundingClientRect();
+    const pa = a.getBoundingClientRect();
+    const pb = b.getBoundingClientRect();
+    const x1 = pa.left + pa.width / 2 - wr.left;
+    const y1 = pa.top + pa.height / 2 - wr.top;
+    const x2 = pb.left + pb.width / 2 - wr.left;
+    const y2 = pb.top + pb.height / 2 - wr.top;
+    const beam = document.createElement('div');
+    beam.className = 'cx-beam';
+    beam.style.cssText = `left:${x1}px;top:${y1 - 3}px;width:${Math.hypot(x2 - x1, y2 - y1)}px;--ang:${Math.atan2(y2 - y1, x2 - x1)}rad`;
+    wrap.appendChild(beam);
+    setTimeout(() => beam.remove(), 900);
+  }
+}
+
 // Gojo: choose between a normal move and Hollow Purple.
 function renderAbility(state) {
   const piece = selected === null ? null : state.board[selected];
@@ -1860,6 +2272,10 @@ function onSquareClick(sq) {
   if (view.state.turn !== myColor()) {
     if (piece) renderGame();
     else showGameAlert('Please wait – it is not your turn.');
+    return;
+  }
+  if (chaosMode) {
+    chaosPick(sq, root);
     return;
   }
   if (selected !== null) {

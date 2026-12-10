@@ -7,6 +7,7 @@ import { WebSocketServer } from 'ws';
 import {
   DEFAULT_ARMY, applyMove, armyCost, chooseBotMove, defaultLayout, findLegalMove, gameStatus,
   initialState, randomArmy, validateArmy, validateLayout, BUDGET, MAX_PIECES,
+  chaosAfterMove, chooseBotChaosAction, initChaos, useChaos,
 } from './engine.js';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -102,6 +103,7 @@ function viewFor(room, color) {
     maxPieces: MAX_PIECES,
     botMode: room.botMode,
     botOwner: room.botOwner,
+    chaosOn: room.chaosOn,
     seats: { w: seatView(room, 'w'), b: seatView(room, 'b') },
     state: room.state,
     status: roomStatus(room),
@@ -157,9 +159,16 @@ function scheduleCleanup(room) {
 function startGame(room) {
   room.phase = 'playing';
   room.state = initialState({ w: layoutFor(room.seats.w, 'w'), b: layoutFor(room.seats.b, 'b') });
+  if (room.chaosOn) room.state = initChaos(room.state);
   room.over = null;
   broadcast(room);
   scheduleBotMove(room);
+}
+
+// Plays a move, then lets Chaos Mode (if on) react to it: events, items, banana peels.
+function playMove(room, move) {
+  const before = room.state;
+  room.state = chaosAfterMove(before, applyMove(before, move), move);
 }
 
 // If it is the bot's turn, play its move after a short pause so the human can see the last move.
@@ -170,9 +179,18 @@ function scheduleBotMove(room) {
   room.botTimer = setTimeout(() => {
     room.botTimer = null;
     if (room.phase !== 'playing' || roomStatus(room).over) return;
+    // Chaos Mode: the bot may use an item or ability before its move.
+    const action = chooseBotChaosAction(room.state);
+    if (action) {
+      const used = useChaos(room.state, room.state.turn, action);
+      if (used.state) {
+        room.state = used.state;
+        broadcast(room);
+      }
+    }
     const move = chooseBotMove(room.state, room.botMode);
     if (!move) return;
-    room.state = applyMove(room.state, move);
+    playMove(room, move);
     broadcast(room);
     scheduleBotMove(room);
   }, BOT_DELAY_MS);
@@ -192,6 +210,7 @@ function handleMessage(ws, msg) {
       over: null,
       botMode: 'medium',
       botOwner: null,
+      chaosOn: false,
       botTimer: null,
       cleanupTimer: null,
     };
@@ -252,6 +271,13 @@ function handleMessage(ws, msg) {
       return broadcast(room);
     }
 
+    case 'setChaos': {
+      if (room.phase !== 'lobby') return err(ws, 'Game already started');
+      if (color !== 'w') return err(ws, 'Only the host can switch Chaos Mode');
+      room.chaosOn = Boolean(msg.value);
+      return broadcast(room);
+    }
+
     case 'setArmy': {
       if (room.phase !== 'lobby') return err(ws, 'Game already started');
       // Players pick their own army; the player who added the bot also picks the bot's army.
@@ -300,9 +326,18 @@ function handleMessage(ws, msg) {
       if (room.state.turn !== color) return err(ws, 'Not your turn');
       const move = findLegalMove(room.state, Number(msg.from), Number(msg.to), msg.promo, Boolean(msg.tele), Boolean(msg.hp), Boolean(msg.jump), Boolean(msg.possess), Boolean(msg.leave), msg.hulkAction);
       if (!move) return err(ws, 'Illegal move');
-      room.state = applyMove(room.state, move);
+      playMove(room, move);
       broadcast(room);
       return scheduleBotMove(room);
+    }
+
+    case 'chaos': {
+      if (room.phase !== 'playing') return err(ws, 'Game has not started');
+      if (roomStatus(room).over) return err(ws, 'Game is over');
+      const used = useChaos(room.state, color, msg);
+      if (used.error) return err(ws, used.error);
+      room.state = used.state;
+      return broadcast(room);
     }
 
     case 'resign': {
