@@ -534,20 +534,135 @@ input { text-transform: uppercase; letter-spacing: 0.15em; width: 100%; min-widt
 .sq .cx-mark.peel { left: 2px; bottom: 0; font-size: clamp(12px, 3.6vw, 24px); }
 .sq .cx-mark.frozen { left: 2px; bottom: 1px; }
 .sq .cx-mark.shield { left: 2px; top: 1px; }
-.sq.cx-disco { animation: cx-disco 1.4s linear infinite; }
+/* Disco: floor tiles that cycle through colours, each out of step with its neighbours */
+.sq.cx-disco { animation: cx-disco 0.9s linear infinite; animation-delay: var(--d, 0s); z-index: 1; }
 @keyframes cx-disco {
-  0%, 100% { box-shadow: inset 0 0 0 100px rgba(255, 0, 170, 0.45); }
-  33% { box-shadow: inset 0 0 0 100px rgba(0, 200, 255, 0.45); }
-  66% { box-shadow: inset 0 0 0 100px rgba(255, 230, 0, 0.45); }
+  0%, 100% { box-shadow: inset 0 0 0 100px rgba(255, 0, 170, 0.62), inset 0 0 16px 3px #fff; }
+  25% { box-shadow: inset 0 0 0 100px rgba(0, 220, 255, 0.62), inset 0 0 16px 3px #fff; }
+  50% { box-shadow: inset 0 0 0 100px rgba(255, 240, 0, 0.62), inset 0 0 16px 3px #fff; }
+  75% { box-shadow: inset 0 0 0 100px rgba(80, 255, 80, 0.62), inset 0 0 16px 3px #fff; }
 }
-.sq.cx-lightning { box-shadow: inset 0 0 0 100px rgba(250, 204, 21, 0.4); }
-.sq.cx-meteor { box-shadow: inset 0 0 0 100px rgba(239, 68, 68, 0.4), inset 0 0 14px 3px #f97316; }
-.sq.cx-ice { box-shadow: inset 0 0 0 100px rgba(125, 211, 252, 0.4); }
-.sq.cx-hole { box-shadow: inset 0 0 0 100px rgba(30, 0, 60, 0.55), inset 0 0 16px 4px #7c3aed; }
-.sq.cx-frozen { box-shadow: inset 0 0 0 3px rgba(125, 211, 252, 0.95); }
-.sq.cx-frozen .piece { filter: drop-shadow(0 0 4px #7dd3fc) saturate(0.7); }
-.sq.cx-shielded { box-shadow: inset 0 0 0 3px rgba(250, 204, 21, 0.95); }
-.sq.cx-frozen.cx-shielded { box-shadow: inset 0 0 0 3px #7dd3fc, inset 0 0 0 6px #facc15; }
+/* Lightning: charged squares that crackle */
+.sq.cx-lightning { box-shadow: inset 0 0 0 100px rgba(147, 197, 253, 0.35), inset 0 0 14px 3px #fde047; animation: cx-crackle 0.45s steps(2) infinite; }
+@keyframes cx-crackle { 50% { box-shadow: inset 0 0 0 100px rgba(254, 249, 195, 0.55), inset 0 0 22px 6px #fff; } }
+/* Meteor: scorched crater with glowing lava cracks */
+.sq.cx-meteor {
+  background-image:
+    radial-gradient(circle, rgba(20, 8, 4, 0.9) 0 20%, rgba(120, 30, 0, 0.8) 36%, rgba(255, 110, 10, 0.55) 54%, transparent 74%),
+    repeating-conic-gradient(from 10deg at 50% 50%, transparent 0 17deg, rgba(255, 160, 40, 0.65) 17deg 20deg);
+  box-shadow: inset 0 0 12px 3px rgba(255, 90, 0, 0.85);
+  animation: cx-lava 1.2s ease-in-out infinite alternate;
+}
+@keyframes cx-lava { from { filter: brightness(0.9); } to { filter: brightness(1.5); } }
+/* Ice: frozen squares covered in crystals */
+.sq.cx-ice {
+  background-image:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.8) 0 10%, transparent 10% 26%, rgba(255, 255, 255, 0.5) 26% 30%, transparent 30%),
+    repeating-conic-gradient(from 20deg at 50% 50%, rgba(255, 255, 255, 0.6) 0 8deg, rgba(125, 211, 252, 0.6) 8deg 24deg);
+  box-shadow: inset 0 0 0 100px rgba(147, 220, 255, 0.3), inset 0 0 12px 3px #e0f2fe;
+  animation: cx-ice-shine 1.8s ease-in-out infinite alternate;
+}
+@keyframes cx-ice-shine { to { filter: brightness(1.25) saturate(1.25); } }
+/* Frozen pieces sit in a block of ice with icicles and a moving glint */
+.sq.cx-frozen { box-shadow: inset 0 0 0 3px rgba(186, 230, 253, 0.95), inset 0 0 14px 4px rgba(125, 211, 252, 0.8); }
+.sq.cx-frozen .piece { filter: drop-shadow(0 0 3px #7dd3fc) saturate(0.6) brightness(1.1); }
+.cx-ice-shell {
+  position: absolute;
+  inset: 6% 8% 4%;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 16%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.65) 0 14%, rgba(186, 230, 253, 0.32) 14% 55%, rgba(56, 189, 248, 0.35));
+  box-shadow: 0 0 10px rgba(125, 211, 252, 0.9), inset 0 0 10px rgba(255, 255, 255, 0.7);
+}
+.cx-ice-shell::before { content: ""; position: absolute; top: -30%; bottom: -30%; width: 30%; left: -40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent); transform: skewX(-20deg); animation: cx-glint 2.6s ease-in-out infinite; }
+@keyframes cx-glint { 0%, 55% { left: -40%; } 100% { left: 120%; } }
+.cx-ice-shell::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 26%; background: rgba(255, 255, 255, 0.9); clip-path: polygon(0 0, 100% 0, 100% 35%, 92% 100%, 84% 40%, 74% 90%, 64% 35%, 54% 100%, 44% 40%, 34% 90%, 24% 35%, 14% 100%, 6% 40%, 0 60%); }
+/* Shield: a shimmering golden bubble */
+.sq.cx-shielded { box-shadow: inset 0 0 0 2px rgba(250, 204, 21, 0.8); }
+.sq.cx-frozen.cx-shielded { box-shadow: inset 0 0 0 3px #7dd3fc, inset 0 0 0 5px #facc15; }
+.cx-shield-bubble { position: absolute; inset: 3%; z-index: 2; pointer-events: none; border-radius: 50%; border: 2px solid rgba(250, 204, 21, 0.9); background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.6), rgba(250, 204, 21, 0.12) 55%, rgba(250, 204, 21, 0.3)); box-shadow: 0 0 10px rgba(250, 204, 21, 0.8); animation: cx-bubble 1.8s ease-in-out infinite alternate; }
+@keyframes cx-bubble { to { transform: scale(0.93); box-shadow: 0 0 16px rgba(250, 204, 21, 1); } }
+/* Pieces near an open Black Hole lean towards it */
+.sq.cx-pulled .piece { animation: cx-pull 1.1s ease-in-out infinite; }
+@keyframes cx-pull { 0%, 100% { translate: 0 0; } 50% { translate: var(--px) var(--py); } }
+.board-wrap.cx-double-on .board { box-shadow: 0 0 0 3px #facc15, 0 0 24px 4px rgba(250, 204, 21, 0.75); animation: cx-double 1.1s ease-in-out infinite alternate; }
+@keyframes cx-double { to { box-shadow: 0 0 0 3px #fde68a, 0 0 42px 10px rgba(250, 204, 21, 1); } }
+
+/* ----- Event effects: two layers laid exactly over the squares ----- */
+.cx-layer { position: absolute; overflow: hidden; pointer-events: none; }
+.cx-layer.cx-persist { z-index: 2; }
+.cx-layer.cx-fx { z-index: 6; }
+.cx-flyer { position: absolute; z-index: 5; margin: 0; pointer-events: none; }
+@keyframes cx-wash { 0% { opacity: 0; } 15%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes cx-spin-cw { to { transform: rotate(360deg); } }
+@keyframes cx-spin-ccw { to { transform: rotate(-360deg); } }
+
+/* Black Hole: one big swirling vortex covering about 5x5 squares */
+.cx-vortex { position: absolute; border-radius: 50%; filter: drop-shadow(0 0 12px #7c3aed); background: radial-gradient(circle, #000 0 13%, rgba(20, 0, 45, 0.95) 20%, rgba(76, 29, 149, 0.62) 40%, rgba(124, 58, 237, 0.3) 58%, rgba(167, 139, 250, 0.1) 70%, transparent 76%); }
+.cx-vortex.opening { animation: cx-vortex-open 1s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes cx-vortex-open { from { transform: scale(0) rotate(-360deg); opacity: 0; } }
+.cx-vortex i { position: absolute; border-radius: 50%; }
+.cx-vortex .a1 { inset: 0; background: repeating-conic-gradient(from 0deg, rgba(196, 181, 253, 0) 0 14deg, rgba(196, 181, 253, 0.6) 24deg, rgba(196, 181, 253, 0) 38deg 60deg); -webkit-mask-image: radial-gradient(circle, transparent 14%, #000 30%, #000 62%, transparent 74%); mask-image: radial-gradient(circle, transparent 14%, #000 30%, #000 62%, transparent 74%); animation: cx-spin-cw 2.4s linear infinite; }
+.cx-vortex .a2 { inset: 8%; background: repeating-conic-gradient(from 30deg, rgba(251, 146, 60, 0) 0 20deg, rgba(251, 146, 60, 0.5) 32deg, rgba(251, 146, 60, 0) 46deg 90deg); -webkit-mask-image: radial-gradient(circle, transparent 16%, #000 34%, #000 60%, transparent 72%); mask-image: radial-gradient(circle, transparent 16%, #000 34%, #000 60%, transparent 72%); animation: cx-spin-ccw 3.4s linear infinite; }
+.cx-vortex .disc { inset: 30%; background: conic-gradient(from 0deg, #f59e0b, rgba(245, 158, 11, 0) 30%, #fde68a 55%, rgba(245, 158, 11, 0) 80%, #f59e0b); -webkit-mask-image: radial-gradient(circle, transparent 56%, #000 62%, #000 80%, transparent 86%); mask-image: radial-gradient(circle, transparent 56%, #000 62%, #000 80%, transparent 86%); animation: cx-spin-cw 1.1s linear infinite; }
+.cx-vortex .core { inset: 37%; background: #000; box-shadow: 0 0 18px 6px #000, 0 0 30px 10px rgba(124, 58, 237, 0.7); animation: cx-core 1.3s ease-in-out infinite alternate; }
+@keyframes cx-core { to { transform: scale(1.18); } }
+.cx-debris { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #e9d5ff; box-shadow: 0 0 8px #a78bfa; }
+.cx-ring-purple { border-color: rgba(196, 181, 253, 0.95) !important; box-shadow: 0 0 14px #7c3aed !important; }
+
+/* Disco Ball: a mirror ball drops in and sweeps coloured light rays over the whole board */
+.cx-disco-wash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 0, rgba(255, 0, 200, 0.12), rgba(30, 0, 60, 0.6) 75%); animation: cx-wash 2.9s ease-in-out forwards; }
+.cx-discoball { position: absolute; top: 0; width: 17%; aspect-ratio: 1; margin-left: -8.5%; z-index: 3; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0 5%, rgba(255, 255, 255, 0) 22%), repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.35) 0 2px, transparent 2px 9px), repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0 2px, transparent 2px 9px), radial-gradient(circle at 40% 35%, #f5f5f5, #9ca3af 45%, #374151 80%, #111); box-shadow: 0 0 30px 8px rgba(255, 255, 255, 0.7), 0 0 60px 20px rgba(255, 0, 200, 0.45); animation: cx-ball 2.9s ease-in-out forwards; }
+.cx-discoball::before { content: ""; position: absolute; left: 50%; bottom: 100%; width: 2px; height: 80vh; background: #9ca3af; }
+@keyframes cx-ball { 0% { transform: translateY(-150%) rotate(0); } 18% { transform: translateY(12%) rotate(120deg); } 26% { transform: translateY(0) rotate(200deg); } 82% { transform: translateY(6%) rotate(900deg); } 100% { transform: translateY(-170%) rotate(1000deg); } }
+.cx-disco-rays { position: absolute; border-radius: 50%; mix-blend-mode: screen; -webkit-mask-image: radial-gradient(circle, #000 0 55%, transparent 72%); mask-image: radial-gradient(circle, #000 0 55%, transparent 72%); background: conic-gradient(from 0deg, rgba(255, 0, 170, 0.6) 0 8deg, transparent 8deg 30deg, rgba(0, 220, 255, 0.6) 30deg 38deg, transparent 38deg 60deg, rgba(255, 240, 0, 0.6) 60deg 68deg, transparent 68deg 90deg, rgba(80, 255, 80, 0.6) 90deg 98deg, transparent 98deg 120deg, rgba(160, 80, 255, 0.6) 120deg 128deg, transparent 128deg 150deg, rgba(255, 120, 0, 0.6) 150deg 158deg, transparent 158deg 180deg, rgba(255, 0, 170, 0.6) 180deg 188deg, transparent 188deg 210deg, rgba(0, 220, 255, 0.6) 210deg 218deg, transparent 218deg 240deg, rgba(255, 240, 0, 0.6) 240deg 248deg, transparent 248deg 270deg, rgba(80, 255, 80, 0.6) 270deg 278deg, transparent 278deg 300deg, rgba(160, 80, 255, 0.6) 300deg 308deg, transparent 308deg 330deg, rgba(255, 120, 0, 0.6) 330deg 338deg, transparent 338deg 360deg); animation: cx-rays 2.9s linear forwards; }
+@keyframes cx-rays { 0% { transform: rotate(0); opacity: 0; } 15%, 85% { opacity: 1; } 100% { transform: rotate(360deg); opacity: 0; } }
+.cx-star { position: absolute; color: #fff; line-height: 1; text-shadow: 0 0 6px #fff, 0 0 12px #f0f; opacity: 0; animation: cx-twinkle 1s ease-out forwards; }
+@keyframes cx-twinkle { 0% { transform: scale(0) rotate(0); opacity: 1; } 50% { transform: scale(1.3) rotate(90deg); opacity: 1; } 100% { transform: scale(0) rotate(180deg); opacity: 0; } }
+
+/* Lightning Storm: dark sky, rain, flashes and jagged bolts */
+.cx-storm { position: absolute; inset: 0; background: rgba(8, 12, 30, 0.62); animation: cx-wash 2.9s linear forwards; }
+.cx-rain { position: absolute; inset: -20%; background: repeating-linear-gradient(100deg, transparent 0 14px, rgba(190, 215, 255, 0.35) 14px 15px); animation: cx-rain 0.35s linear infinite, cx-wash 2.9s linear forwards; }
+@keyframes cx-rain { to { background-position: -40px 120px; } }
+.cx-flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: cx-flash 0.9s ease-out forwards; }
+@keyframes cx-flash { 0% { opacity: 0; } 6% { opacity: 0.85; } 14% { opacity: 0.1; } 22% { opacity: 0.65; } 100% { opacity: 0; } }
+.cx-bolts { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cx-bolt { fill: none; stroke: #fff; stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; filter: drop-shadow(0 0 4px #bfdbfe) drop-shadow(0 0 10px #3b82f6); animation: cx-bolt 0.75s linear forwards; animation-delay: var(--bd, 0s); }
+.cx-bolt.thin { stroke-width: 1.8; }
+@keyframes cx-bolt { 0% { opacity: 1; stroke-dashoffset: 1; } 14% { stroke-dashoffset: 0; opacity: 1; } 26% { opacity: 0.2; } 36% { opacity: 1; } 100% { opacity: 0; stroke-dashoffset: 0; } }
+.cx-zapflash { position: absolute; border-radius: 50%; opacity: 0; background: radial-gradient(circle, #fff 0, rgba(147, 197, 253, 0.9) 30%, transparent 70%); animation: cx-zapflash 0.7s ease-out forwards; animation-delay: var(--bd, 0s); }
+@keyframes cx-zapflash { 0% { opacity: 0; transform: scale(0.2); } 12% { opacity: 1; transform: scale(1.4); } 100% { opacity: 0; transform: scale(2); } }
+
+/* Meteor Shower: fireballs streak down and explode on their squares */
+.cx-sky { position: absolute; inset: 0; background: radial-gradient(circle at 70% 0, rgba(255, 90, 0, 0.3), rgba(40, 6, 0, 0.55) 80%); animation: cx-wash 2.9s linear forwards; }
+.cx-meteor-fall { position: absolute; width: 190px; height: 34px; z-index: 3; transform-origin: calc(100% - 17px) 50%; }
+.cx-meteor-fall::before { content: ""; position: absolute; left: 0; right: 14px; top: 8px; bottom: 8px; border-radius: 50%; filter: blur(2px); background: linear-gradient(90deg, transparent, rgba(255, 120, 0, 0.55) 55%, rgba(255, 230, 120, 0.95)); }
+.cx-meteor-fall::after { content: ""; position: absolute; right: 0; top: 0; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, #fff7ae, #fb923c 45%, #b91c1c 80%); box-shadow: 0 0 18px 8px rgba(255, 140, 0, 0.85), 0 0 36px 14px rgba(255, 60, 0, 0.5); }
+.cx-impact { position: absolute; border-radius: 50%; background: radial-gradient(circle, #fff 0, #fde047 25%, #f97316 50%, transparent 72%); animation: cx-impact 0.75s ease-out forwards; }
+@keyframes cx-impact { 0% { transform: scale(0.2); opacity: 1; } 100% { transform: scale(2.4); opacity: 0; } }
+.cx-shock, .cx-freeze-ring { position: absolute; border-radius: 50%; animation: cx-shock 0.9s ease-out forwards; animation-delay: var(--bd, 0s); animation-fill-mode: both; }
+.cx-shock { border: 3px solid rgba(255, 200, 120, 0.9); }
+@keyframes cx-shock { from { transform: scale(0.2); opacity: 1; } to { transform: scale(3.2); opacity: 0; } }
+.cx-spark { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: #fde047; box-shadow: 0 0 8px #f97316; }
+.sq.cx-hit .piece { animation: cx-hit 0.5s linear; }
+@keyframes cx-hit { 0%, 100% { translate: 0 0; filter: brightness(1); } 20% { translate: -4px 2px; filter: brightness(3); } 40% { translate: 4px -2px; } 60% { translate: -3px 0; } 80% { translate: 3px 1px; } }
+
+/* Ice Age: frost creeps over the board, crystals grow on each square, snow falls */
+.cx-frost-wash { position: absolute; inset: 0; background: radial-gradient(circle, rgba(147, 220, 255, 0) 35%, rgba(186, 230, 253, 0.55) 100%); box-shadow: inset 0 0 60px 20px rgba(224, 242, 254, 0.85); animation: cx-wash 2.9s ease-in-out forwards; }
+.cx-snow { position: absolute; top: -8%; color: #fff; line-height: 1; text-shadow: 0 0 6px #7dd3fc; animation: cx-snow linear forwards; }
+@keyframes cx-snow { from { transform: translate(0, 0) rotate(0); } to { transform: translate(var(--sx), var(--fall)) rotate(360deg); } }
+.cx-ice-grow { position: absolute; display: flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, 0.95); font-size: clamp(14px, 4vw, 28px); background: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0 10%, transparent 10% 26%, rgba(255, 255, 255, 0.55) 26% 30%, transparent 30%), repeating-conic-gradient(from 20deg at 50% 50%, rgba(255, 255, 255, 0.8) 0 8deg, rgba(125, 211, 252, 0.75) 8deg 24deg); box-shadow: inset 0 0 14px 3px #e0f2fe, 0 0 14px 4px rgba(125, 211, 252, 0.9); animation: cx-ice-grow 0.9s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: var(--bd, 0s); }
+@keyframes cx-ice-grow {
+  from { clip-path: polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%, 50% 50%, 50% 50%, 50% 50%, 50% 50%); opacity: 0.2; transform: rotate(-30deg) scale(0.4); }
+  to { clip-path: polygon(0 0, 50% 7%, 100% 0, 93% 50%, 100% 100%, 50% 93%, 0 100%, 7% 50%); opacity: 0.88; transform: none; }
+}
+.cx-freeze-ring { border: 3px solid rgba(186, 230, 253, 0.95); box-shadow: 0 0 12px #7dd3fc; }
+.cx-freeze-ring.gold { border-color: rgba(253, 224, 71, 0.95); box-shadow: 0 0 14px #facc15; }
+.cx-portal { position: absolute; border-radius: 50%; border: 3px dashed #c084fc; background: radial-gradient(circle, rgba(192, 132, 252, 0.6), transparent 70%); animation: cx-portal 0.9s ease-out forwards; }
+@keyframes cx-portal { from { transform: scale(0.2) rotate(0); opacity: 1; } to { transform: scale(1.7) rotate(360deg); opacity: 0; } }
 .sq.cx-target::after, .sq.cx-target-piece::after {
   content: "";
   position: absolute;
@@ -1487,6 +1602,8 @@ function renderGame(stateOverride = null) {
   el.status.classList.toggle('alert', !status.over && (!opponentConnected || status.check));
   if (chaosMode && !animating) el.status.textContent = chaosHint();
   renderChaos(state);
+  if (state.chaos) syncVortices(state);
+  else el.board.parentElement.querySelectorAll('.cx-layer').forEach((n) => n.remove());
   if (!stateOverride) checkChaosFx(state);
 
   el.resignBtn.classList.toggle('hidden', status.over);
@@ -1977,6 +2094,7 @@ function chaosBoardInfo(state) {
   return {
     area,
     banana: new Map(ch.banana.map((b) => [b.sq, b.owner])),
+    holes: ch.area.filter((a) => a.kind === 'blackhole').map((a) => a.squares[0]),
     frozen: new Set(ch.frozen.map((f) => f.id)),
     shield: new Set(ch.shields.map((s) => s.id)),
   };
@@ -1984,8 +2102,11 @@ function chaosBoardInfo(state) {
 
 function addChaosMarks(cell, sq, root, piece, cx, targets) {
   for (const kind of cx.area.get(sq) || []) {
+    if (kind === 'blackhole') continue; // drawn as one big vortex instead
     cell.classList.add(CX_AREA_CLASS[kind]);
-    cell.insertAdjacentHTML('beforeend', `<span class="cx-mark corner" title="${CHAOS_INFO[kind].name}">${CHAOS_INFO[kind].icon}</span>`);
+    if (kind === 'disco') cell.style.setProperty('--d', `-${((sq * 0.37) % 0.9).toFixed(2)}s`);
+    if (kind === 'ice') cell.insertAdjacentHTML('beforeend', '<span class="cx-mark corner" title="Ice Age">❄️</span>');
+    else if (kind !== 'meteor') cell.insertAdjacentHTML('beforeend', `<span class="cx-mark corner" title="${CHAOS_INFO[kind].name}">${CHAOS_INFO[kind].icon}</span>`);
   }
   if (cx.banana.has(sq)) {
     cell.insertAdjacentHTML('beforeend', `<span class="cx-mark peel" title="Banana Peel set by ${COLOR_NAME[cx.banana.get(sq)]}">🍌</span>`);
@@ -1993,11 +2114,24 @@ function addChaosMarks(cell, sq, root, piece, cx, targets) {
   if (piece && piece.t !== 'x' && sq === root) {
     if (cx.frozen.has(piece.id)) {
       cell.classList.add('cx-frozen');
-      cell.insertAdjacentHTML('beforeend', '<span class="cx-mark frozen" title="Frozen">❄️</span>');
+      cell.insertAdjacentHTML('beforeend', '<span class="cx-ice-shell" title="Frozen"></span>');
     }
     if (cx.shield.has(piece.id)) {
       cell.classList.add('cx-shielded');
-      cell.insertAdjacentHTML('beforeend', '<span class="cx-mark shield" title="Shielded">🛡️</span>');
+      cell.insertAdjacentHTML('beforeend', '<span class="cx-shield-bubble" title="Shielded"></span>');
+    }
+  }
+  if (piece && piece.t !== 'k' && sq === root) {
+    for (const c of cx.holes) {
+      const dc = colOf(c) - colOf(sq);
+      const dr = rowOf(c) - rowOf(sq);
+      if (dc === 0 && dr === 0) continue;
+      if (Math.max(Math.abs(dc), Math.abs(dr)) > 2) continue;
+      const f = myColor() === 'b' ? -1 : 1;
+      cell.classList.add('cx-pulled');
+      cell.style.setProperty('--px', `${dc * f * 22}%`);
+      cell.style.setProperty('--py', `${dr * f * 22}%`);
+      break;
     }
   }
   if (targets.has(sq)) cell.classList.add(chaosMode?.name === 'banana' ? 'cx-target' : 'cx-target-piece');
@@ -2276,23 +2410,23 @@ function playChaosFx(fx) {
   const flip = myColor() === 'b';
   const cellOf = (sq) => el.board.children[flip ? 63 - sq : sq];
   const info = CHAOS_INFO[fx.kind];
-  for (const sq of fx.squares || []) {
+  const custom = ['disco', 'lightning', 'meteor', 'ice', 'blackhole', 'swap'].includes(fx.kind);
+  if (custom) playChaosEvent(fx);
+  for (const sq of custom ? [] : fx.squares || []) {
     const cell = cellOf(sq);
     if (!cell) continue;
     const cls = `cx-pop-${fx.kind}`;
     cell.classList.add(cls);
     setTimeout(() => cell.classList.remove(cls), 1500);
   }
-  if (info && info.kind === 'event') {
+  if (fx.kind === 'blackhole' && fx.linger) {
+    // the hole is already open: just the pull animation
+  } else if (info && info.kind === 'event') {
     const toast = document.createElement('div');
     toast.className = `cx-toast ${fx.kind}`;
-    toast.textContent = `${info.icon} ${info.name}`;
+    toast.textContent = fx.by === 'freezePawns' ? '🥶 Freeze Pawns' : `${info.icon} ${info.name}`;
     wrap.appendChild(toast);
     setTimeout(() => toast.remove(), 2200);
-    if (fx.kind === 'meteor' || fx.kind === 'lightning') {
-      wrap.classList.add('shake');
-      setTimeout(() => wrap.classList.remove('shake'), 400);
-    }
   } else if (fx.kind !== 'laser' && fx.kind !== 'wheel') {
     const badge = document.createElement('div');
     badge.className = 'cx-toast small';
@@ -2317,6 +2451,310 @@ function playChaosFx(fx) {
     wrap.appendChild(beam);
     setTimeout(() => beam.remove(), 900);
   }
+}
+
+// ----- Event and ability visuals -----
+// Two layers sit exactly over the 64 squares inside the board wrapper: "persist" (lasting things such
+// as the Black Hole vortex) and "fx" (one-off animations). The board itself is rebuilt on every render,
+// so nothing that must keep running lives inside it.
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+function chaosLayer(name) {
+  const wrap = el.board.parentElement;
+  const first = el.board.children[0];
+  const last = el.board.children[63];
+  if (!first || !last) return null;
+  let layer = wrap.querySelector(`.cx-layer.cx-${name}`);
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.className = `cx-layer cx-${name}`;
+    wrap.appendChild(layer);
+  }
+  const wr = wrap.getBoundingClientRect();
+  const a = first.getBoundingClientRect();
+  const b = last.getBoundingClientRect();
+  const w = b.right - a.left;
+  const h = b.bottom - a.top;
+  layer.style.left = `${a.left - wr.left - wrap.clientLeft}px`;
+  layer.style.top = `${a.top - wr.top - wrap.clientTop}px`;
+  layer.style.width = `${w}px`;
+  layer.style.height = `${h}px`;
+  layer._g = { w, h, cw: w / 8, ch: h / 8 };
+  return layer;
+}
+
+function sqBox(layer, sq) {
+  const d = myColor() === 'b' ? 63 - sq : sq;
+  const { cw, ch } = layer._g;
+  const x = (d % 8) * cw;
+  const y = Math.floor(d / 8) * ch;
+  return { x, y, w: cw, h: ch, cx: x + cw / 2, cy: y + ch / 2 };
+}
+
+const boxCss = (b, scale = 1) => `left:${b.cx - (b.w * scale) / 2}px;top:${b.cy - (b.h * scale) / 2}px;width:${b.w * scale}px;height:${b.h * scale}px`;
+
+function fxAdd(layer, cls, css = '', html = '', life = 3000) {
+  const node = document.createElement('div');
+  node.className = cls;
+  node.style.cssText = css;
+  node.innerHTML = html;
+  layer.appendChild(node);
+  if (life) setTimeout(() => node.remove(), life);
+  return node;
+}
+
+function pieceAt(sq) {
+  const d = myColor() === 'b' ? 63 - sq : sq;
+  return el.board.children[d]?.querySelector('.piece') || null;
+}
+
+// Moves a copy of the piece now standing on `to` from `from`, hiding the real one until it lands.
+function flyPiece(layer, from, to, frames, opts) {
+  const real = pieceAt(to);
+  if (!real) return null;
+  const a = sqBox(layer, from);
+  const b = sqBox(layer, to);
+  const size = b.w * 0.8;
+  const clone = real.cloneNode(true);
+  clone.classList.add('cx-flyer');
+  clone.style.cssText = `left:${a.cx - size / 2}px;top:${a.cy - size / 2}px;width:${size}px;height:${size}px`;
+  layer.appendChild(clone);
+  real.style.visibility = 'hidden';
+  const anim = clone.animate(frames(b.cx - a.cx, b.cy - a.cy, b), { fill: 'both', ...opts });
+  const finish = () => { real.style.visibility = ''; clone.remove(); };
+  anim.finished.then(finish, finish);
+  return anim;
+}
+
+const shakeBoard = (ms = 400) => {
+  const wrap = el.board.parentElement;
+  wrap.classList.remove('shake');
+  void wrap.offsetWidth;
+  wrap.classList.add('shake');
+  setTimeout(() => wrap.classList.remove('shake'), ms);
+};
+
+// Black Hole vortices stay up while the hole is open; they are reused across renders so they never restart.
+function syncVortices(state) {
+  const wrap = el.board.parentElement;
+  wrap.classList.toggle('cx-double-on', Boolean(state.chaos?.doubleActive));
+  const centres = (state.chaos?.area || []).filter((a) => a.kind === 'blackhole').map((a) => a.squares[0]);
+  const old = wrap.querySelector('.cx-layer.cx-persist');
+  if (!centres.length) { old?.remove(); return; }
+  const layer = chaosLayer('persist');
+  if (!layer) return;
+  const keep = new Set();
+  for (const c of centres) {
+    const key = `bh${c}`;
+    keep.add(key);
+    const b = sqBox(layer, c);
+    const size = b.w * 5.4;
+    const css = `left:${b.cx - size / 2}px;top:${b.cy - size / 2}px;width:${size}px;height:${size}px`;
+    let v = layer.querySelector(`[data-k="${key}"]`);
+    if (!v) {
+      v = document.createElement('div');
+      v.className = 'cx-vortex opening';
+      v.dataset.k = key;
+      v.innerHTML = '<i class="a1"></i><i class="a2"></i><i class="disc"></i><i class="core"></i>';
+      layer.appendChild(v);
+      setTimeout(() => v.classList.remove('opening'), 1100);
+    }
+    v.style.cssText = css;
+  }
+  for (const v of [...layer.children]) if (!keep.has(v.dataset.k)) v.remove();
+}
+
+function playChaosEvent(fx) {
+  const layer = chaosLayer('fx');
+  if (!layer) return;
+  ({ disco: fxDisco, lightning: fxLightning, meteor: fxMeteor, ice: fxIce, blackhole: fxHole, swap: fxSwap })[fx.kind](layer, fx);
+}
+
+function fxDisco(layer, fx) {
+  const { w, h } = layer._g;
+  fxAdd(layer, 'cx-disco-wash');
+  fxAdd(layer, 'cx-disco-rays', `left:-30%;top:calc(8% - 80%);width:160%;height:160%`);
+  fxAdd(layer, 'cx-discoball', `left:50%`);
+  for (const sq of fx.squares || []) {
+    const b = sqBox(layer, sq);
+    for (let i = 0; i < 3; i++) {
+      fxAdd(layer, 'cx-star', `left:${b.x + rnd(0, b.w * 0.8)}px;top:${b.y + rnd(0, b.h * 0.8)}px;font-size:${rnd(10, 20)}px;animation-delay:${rnd(0.2, 2.2)}s`, '✦', 3500);
+    }
+  }
+  // Pieces on lit squares hop, spin and land on their new square.
+  for (const m of fx.moves || []) {
+    flyPiece(layer, m.from, m.to, (dx, dy) => {
+      const k = [];
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8;
+        k.push({ transform: `translate(${dx * t}px, ${dy * t - Math.abs(Math.sin(t * Math.PI * 3)) * 18}px) rotate(${t * 720}deg)` });
+      }
+      return k;
+    }, { duration: 1300, delay: 500, easing: 'ease-in-out' });
+  }
+}
+
+function bolt(layer, x, y, bd, thin) {
+  const { h } = layer._g;
+  const pts = [[x + rnd(-30, 30), -10]];
+  const n = 7;
+  for (let i = 1; i < n; i++) pts.push([x + rnd(-26, 26) * (1 - i / n), -10 + ((y + 10) * i) / n]);
+  pts.push([x, y]);
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+  let out = `<path class="cx-bolt${thin ? ' thin' : ''}" pathLength="1" style="--bd:${bd}s" d="${d}"/>`;
+  if (!thin) {
+    for (let k = 0; k < 2; k++) {
+      const p = pts[2 + k * 2];
+      const end = [p[0] + rnd(-60, 60), p[1] + rnd(40, 90)];
+      out += `<path class="cx-bolt thin" pathLength="1" style="--bd:${bd + 0.05}s" d="M${p[0].toFixed(1)} ${p[1].toFixed(1)} L${((p[0] + end[0]) / 2 + rnd(-10, 10)).toFixed(1)} ${((p[1] + end[1]) / 2).toFixed(1)} L${end[0].toFixed(1)} ${Math.min(end[1], h).toFixed(1)}"/>`;
+    }
+  }
+  return out;
+}
+
+function fxLightning(layer, fx) {
+  const { w, h } = layer._g;
+  fxAdd(layer, 'cx-storm');
+  fxAdd(layer, 'cx-rain');
+  fxAdd(layer, 'cx-flash');
+  setTimeout(() => fxAdd(layer, 'cx-flash', '', '', 1000), 1300);
+  const sqs = new Set(fx.squares || []);
+  for (const m of fx.moves || []) { sqs.add(m.from); sqs.add(m.to); }
+  let svg = '';
+  let i = 0;
+  for (const sq of sqs) {
+    const b = sqBox(layer, sq);
+    const bd = 0.1 + i * 0.22;
+    svg += bolt(layer, b.cx, b.cy, bd, false);
+    fxAdd(layer, 'cx-zapflash', `${boxCss(b, 2)};--bd:${bd + 0.1}s`);
+    i++;
+  }
+  const bolts = fxAdd(layer, 'cx-bolts-wrap', 'position:absolute;inset:0', `<svg class="cx-bolts" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${svg}</svg>`, 3200);
+  shakeBoard(450);
+  (fx.moves || []).forEach((m, k) => {
+    const delay = 0.1 + k * 0.22;
+    const dest = pieceAt(m.to);
+    if (dest) {
+      dest.style.visibility = 'hidden';
+      const clone = dest.cloneNode(true);
+      const a = sqBox(layer, m.from);
+      const size = a.w * 0.8;
+      clone.classList.add('cx-flyer');
+      clone.style.cssText = `left:${a.cx - size / 2}px;top:${a.cy - size / 2}px;width:${size}px;height:${size}px`;
+      layer.appendChild(clone);
+      const out = clone.animate([{ filter: 'brightness(1)', opacity: 1 }, { filter: 'brightness(6)', opacity: 1, offset: 0.3 }, { filter: 'brightness(1)', opacity: 0.3, offset: 0.5 }, { filter: 'brightness(8)', opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: 600, delay: delay * 1000, fill: 'both' });
+      out.finished.then(() => clone.remove(), () => clone.remove());
+      setTimeout(() => {
+        dest.style.visibility = '';
+        dest.animate([{ opacity: 0, filter: 'brightness(8)' }, { opacity: 1, filter: 'brightness(4)', offset: 0.3 }, { opacity: 0.2, offset: 0.5 }, { opacity: 1, filter: 'brightness(1)' }], { duration: 500 });
+      }, delay * 1000 + 450);
+    }
+  });
+}
+
+function fxMeteor(layer, fx) {
+  const { h } = layer._g;
+  const ang = 58 * Math.PI / 180;
+  fxAdd(layer, 'cx-sky');
+  const list = fx.squares || [];
+  const hits = new Set(fx.hits || []);
+  list.forEach((sq, i) => {
+    const b = sqBox(layer, sq);
+    const delay = 150 + i * 380;
+    const dur = 700;
+    const dist = h * 1.25;
+    const m = fxAdd(layer, 'cx-meteor-fall', `left:${b.cx - 190 + 17}px;top:${b.cy - 17}px`, '', delay + dur + 200);
+    m.animate([
+      { transform: `translate(${-Math.cos(ang) * dist}px, ${-Math.sin(ang) * dist}px) rotate(${58}deg)`, opacity: 0 },
+      { opacity: 1, offset: 0.12 },
+      { transform: `translate(0, 0) rotate(${58}deg)`, opacity: 1 },
+    ], { duration: dur, delay, easing: 'cubic-bezier(0.5, 0, 0.9, 0.6)', fill: 'both' });
+    const at = delay + dur;
+    fxAdd(layer, 'cx-impact', `${boxCss(b, 1.5)};animation-delay:${at}ms;animation-fill-mode:both`, '', at + 900);
+    fxAdd(layer, 'cx-shock', `${boxCss(b, 1)};--bd:${at / 1000}s`, '', at + 1000);
+    for (let s = 0; s < 8; s++) {
+      const sp = fxAdd(layer, 'cx-spark', `left:${b.cx - 3}px;top:${b.cy - 3}px;opacity:0`, '', at + 900);
+      const a = rnd(0, Math.PI * 2);
+      const r = rnd(b.w * 0.6, b.w * 1.4);
+      sp.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${Math.cos(a) * r}px, ${Math.sin(a) * r - 12}px) scale(0.2)`, opacity: 0 }], { duration: 650, delay: at, fill: 'both', easing: 'ease-out' });
+    }
+    setTimeout(() => {
+      const d = myColor() === 'b' ? 63 - sq : sq;
+      const cell = el.board.children[d];
+      if (cell && hits.has(sq)) { cell.classList.add('cx-hit'); setTimeout(() => cell.classList.remove('cx-hit'), 600); }
+      if (i === 0 || i === list.length - 1) shakeBoard(350);
+    }, at);
+  });
+}
+
+function fxIce(layer, fx) {
+  const { w, h } = layer._g;
+  fxAdd(layer, 'cx-frost-wash');
+  for (let i = 0; i < 32; i++) {
+    const dur = rnd(1.6, 2.8);
+    fxAdd(layer, 'cx-snow', `left:${rnd(0, 100)}%;font-size:${rnd(10, 22)}px;--sx:${rnd(-40, 40)}px;--fall:${h * 1.1}px;animation-duration:${dur}s;animation-delay:${rnd(0, 0.9)}s`, '❄', 4000);
+  }
+  (fx.squares || []).forEach((sq, i) => {
+    const b = sqBox(layer, sq);
+    const bd = 0.25 + i * 0.12;
+    fxAdd(layer, 'cx-ice-grow', `${boxCss(b, 1)};--bd:${bd}s`, '❄', 2400);
+    fxAdd(layer, 'cx-freeze-ring', `${boxCss(b, 1)};--bd:${bd + 0.5}s`, '', 2400);
+  });
+}
+
+function fxHole(layer, fx) {
+  const c = fx.squares?.[0];
+  if (c == null) return;
+  const b = sqBox(layer, c);
+  if (!fx.linger) {
+    fxAdd(layer, 'cx-shock cx-ring-purple', `${boxCss(b, 1)};--bd:0.3s`, '', 1600);
+    for (let i = 0; i < 24; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const r = b.w * rnd(2.4, 3.6);
+      const p = fxAdd(layer, 'cx-debris', `left:${b.cx - 2}px;top:${b.cy - 2}px;opacity:0`, '', 2400);
+      const x0 = Math.cos(a) * r;
+      const y0 = Math.sin(a) * r;
+      p.animate([
+        { transform: `translate(${x0}px, ${y0}px) scale(1)`, opacity: 0 },
+        { opacity: 1, offset: 0.15 },
+        { transform: `translate(${-y0 * 0.35}px, ${x0 * 0.35}px) scale(0.6)`, offset: 0.7, opacity: 1 },
+        { transform: 'translate(0,0) scale(0)', opacity: 0 },
+      ], { duration: rnd(1200, 1800), delay: rnd(300, 900), easing: 'ease-in', fill: 'both' });
+    }
+  }
+  for (const m of fx.moves || []) {
+    flyPiece(layer, m.from, m.to, (dx, dy) => {
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const amp = len * 0.45;
+      const k = [];
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12;
+        const e = t * t;
+        const s = Math.sin(t * Math.PI) * amp;
+        k.push({ transform: `translate(${dx * e + nx * s}px, ${dy * e + ny * s}px) rotate(${t * 540}deg) scale(${1 - 0.35 * Math.sin(t * Math.PI)})` });
+      }
+      return k;
+    }, { duration: 1400, delay: fx.linger ? 100 : 600, easing: 'ease-in' });
+  }
+}
+
+function fxSwap(layer, fx) {
+  const [a, b] = fx.squares || [];
+  if (a == null || b == null) return;
+  for (const sq of [a, b]) {
+    const bx = sqBox(layer, sq);
+    fxAdd(layer, 'cx-portal', boxCss(bx, 1.1), '', 1000);
+  }
+  const arc = (dx, dy) => [
+    { transform: 'translate(0,0) scale(1)' },
+    { transform: `translate(${dx / 2}px, ${dy / 2 - 36}px) scale(1.25) rotate(180deg)`, offset: 0.5 },
+    { transform: `translate(${dx}px, ${dy}px) scale(1) rotate(360deg)` },
+  ];
+  flyPiece(layer, b, a, arc, { duration: 800, delay: 250, easing: 'ease-in-out' });
+  flyPiece(layer, a, b, arc, { duration: 800, delay: 250, easing: 'ease-in-out' });
 }
 
 // Gojo: choose between a normal move and Hollow Purple.

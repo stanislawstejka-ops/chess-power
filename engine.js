@@ -1065,7 +1065,8 @@ function neighbours(sq) {
   return KING_D.map(([dr, df]) => [rowOf(sq) + dr, colOf(sq) + df]).filter(([r, f]) => inside(r, f)).map(([r, f]) => r * 8 + f);
 }
 
-function blackHolePull(st, center, rng) {
+// `moves` collects { from, to } for the browser's pull animation. `linger` marks later pulls of an open hole.
+function blackHolePull(st, center, rng, moves = [], linger = false) {
   const near = [];
   for (const sq of range64) {
     const piece = st.board[sq];
@@ -1080,11 +1081,14 @@ function blackHolePull(st, center, rng) {
     const to = (rowOf(cur) + Math.sign(rowOf(center) - rowOf(cur))) * 8 + colOf(cur) + Math.sign(colOf(center) - colOf(cur));
     const res = relocate(st, piece, to);
     if (res) {
-      if (res.board[to]?.id === piece.id) moved++;
+      if (res.board[to]?.id === piece.id) {
+        moved++;
+        moves.push({ from: cur, to });
+      }
       st = res;
     }
   }
-  if (moved) note(st.chaos, `🕳️ The Black Hole pulled ${plural(moved, 'piece')} closer.`, { kind: 'blackhole', squares: [center] });
+  if (moved) note(st.chaos, `🕳️ The Black Hole pulled ${plural(moved, 'piece')} closer.`, { kind: 'blackhole', squares: [center], moves, linger });
   return st;
 }
 
@@ -1093,6 +1097,8 @@ function fireEvent(st, kind, rng) {
   let marked = [];
   let hits = 0;
   let summary = '';
+  const moves = [];     // pieces that moved, for the animation
+  const hitSq = [];     // squares of pieces that were hit or frozen, for the animation
   const withPiece = (pred) => range64.filter((sq) => pred(cur.board[sq]));
 
   if (kind === 'disco') {
@@ -1105,7 +1111,10 @@ function fireEvent(st, kind, rng) {
       for (const to of shuffle(rng, neighbours(sq).filter((s) => !cur.board[s]))) {
         const res = relocate(cur, piece, to);
         if (!res) continue;
-        if (res.board[to]?.id === piece.id) hits++;
+        if (res.board[to]?.id === piece.id) {
+          hits++;
+          moves.push({ from: sq, to });
+        }
         cur = res;
         break;
       }
@@ -1121,6 +1130,7 @@ function fireEvent(st, kind, rng) {
         if (res.board[to]?.id === piece.id) {
           hits++;
           marked.push(to);
+          moves.push({ from: struck, to });
         }
         cur = res;
         break;
@@ -1138,6 +1148,7 @@ function fireEvent(st, kind, rng) {
       if (res) {
         cur = res;
         hits++;
+        hitSq.push(sq);
       }
     }
     summary = `${plural(hits, 'piece')} hit.`;
@@ -1146,6 +1157,7 @@ function fireEvent(st, kind, rng) {
     const rest = shuffle(rng, range64.filter((sq) => !targets.includes(sq))).slice(0, 4 - targets.length);
     marked = [...targets, ...rest];
     for (const sq of targets) {
+      const id = cur.board[sq]?.id;
       const res = attempt(cur, (n) => {
         const piece = n.board[sq];
         if (!chaosMovable(piece)) return false;
@@ -1156,7 +1168,10 @@ function fireEvent(st, kind, rng) {
         hits++;
         return true;
       });
-      if (res) cur = res;
+      if (res) {
+        cur = res;
+        if (res.chaos.frozen.some((f) => f.id === id)) hitSq.push(sq);
+      }
     }
     summary = `${plural(hits, 'piece')} frozen.`;
   } else if (kind === 'blackhole') {
@@ -1165,12 +1180,12 @@ function fireEvent(st, kind, rng) {
     const center = pick(rng, central.length ? central : empty);
     if (center === undefined) return st;
     marked = [center];
-    cur = blackHolePull(cur, center, rng);
+    cur = blackHolePull(cur, center, rng, moves);
     summary = `It lingers on ${sqName(center)}.`;
   }
 
   if (AREA_TURNS[kind] && marked.length) cur.chaos.area.push({ kind, squares: marked, left: AREA_TURNS[kind] });
-  note(cur.chaos, `${CHAOS_INFO[kind].icon} ${CHAOS_INFO[kind].name}! ${summary}`, { kind, squares: marked });
+  note(cur.chaos, `${CHAOS_INFO[kind].icon} ${CHAOS_INFO[kind].name}! ${summary}`, { kind, squares: marked, moves, hits: hitSq });
   return cur;
 }
 
@@ -1210,7 +1225,7 @@ function flipTick(st, mover, rng) {
     if (a.left > 0 && a.kind === 'blackhole') holes.push(a.squares[0]);
     return a.left > 0;
   });
-  for (const center of holes) st = blackHolePull(st, center, rng);
+  for (const center of holes) st = blackHolePull(st, center, rng, [], true);
 
   ch = st.chaos;
   ch.timer -= 1;
@@ -1431,7 +1446,7 @@ const USE = {
         else n.chaos.frozen.push({ id: piece.id, owner: enemy, left: 2 });
         frozen++;
       }
-      note(n.chaos, `🥶 ${sideName(color)} froze ${plural(frozen, 'enemy Pawn')} for 2 turns.`, { kind: 'ice', squares: chosen });
+      note(n.chaos, `🥶 ${sideName(color)} froze ${plural(frozen, 'enemy Pawn')} for 2 turns.`, { kind: 'ice', squares: chosen, by: 'freezePawns' });
     });
     return next ? { state: next } : UNSAFE;
   },
